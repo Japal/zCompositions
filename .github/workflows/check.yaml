@@ -43,11 +43,13 @@ jobs:
           remotes::install_deps(dependencies = TRUE)
         shell: Rscript {0}
 
-      - name: Install the package
-        run: R CMD INSTALL .
+      - name: Build the package
+        run: R CMD build .
+        shell: bash
 
       - name: Run R CMD check
-        run: R CMD check --no-manual --as-cran .
+        run: R CMD check --no-manual --as-cran zCompositions_*.tar.gz
+        shell: bash
 
       - name: Upload check artifacts
         if: always()

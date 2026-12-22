@@ -15,7 +15,6 @@ Authors@R:
              role = c("aut"),
              email = "josepantoni.martin@udg.edu",
              comment = c(ORCID = "0000-0003-2366-1592")))
-Maintainer: Javier Palarea-Albaladejo <javier.palarea@udg.edu>
 Depends: R (>= 3.2.0), methods, MASS, NADA, truncnorm
 ByteCompile: yes
 Description: Principled methods for the imputation of zeros, left-censored and missing data in
@@ -27,11 +26,6 @@ Encoding: UTF-8
 URL: https://github.com/Japal/zCompositions
 BugReports: https://github.com/Japal/zCompositions/issues
 NeedsCompilation: no
-Packaged: 2026-06-20 17:57:33 UTC; Japal
-Author: Javier Palarea-Albaladejo [cre, aut] (ORCID:
-    <https://orcid.org/0000-0003-0162-669X>),
-  Josep Antoni Martin-Fernandez [aut] (ORCID:
-    <https://orcid.org/0000-0003-2366-1592>)
 Suggests: 
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
