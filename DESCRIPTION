@@ -16,7 +16,7 @@ Authors@R:
              email = "josepantoni.martin@udg.edu",
              comment = c(ORCID = "0000-0003-2366-1592")))
 Maintainer: Javier Palarea-Albaladejo <javier.palarea@udg.edu>
-Depends: R (>= 2.14.0), methods, MASS, NADA, truncnorm
+Depends: R (>= 3.2.0), methods, MASS, NADA, truncnorm
 ByteCompile: yes
 Description: Principled methods for the imputation of zeros, left-censored and missing data in
     compositional data sets (Palarea-Albaladejo and Martin-Fernandez (2015) <doi:10.1016/j.chemolab.2015.02.019>).

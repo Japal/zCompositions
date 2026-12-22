@@ -8,6 +8,7 @@ MODIFICATIONS
 
 * General code refinements and bug fixes.
 * lrSVD, lrSVDplus: performance improvements, including the SQUAREM method (Varadhan and Roland, 2008) for faster convergence; default convergence tolerance changed from 1e-04 to 1e-10.
+* perLog: permutation p-values computed as (1 + b)/(R + 1), where b is the number of permutation resamples giving a test statistic greater than or equal to the observed one.
 * Character labels (e.g. label = "<dl") now work as documented, and row names are kept in the output.
 * Documentation updates.
 * Unit tests added (testthat).
