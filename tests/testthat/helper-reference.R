@@ -105,3 +105,32 @@ sim_char_censored <- function(n = 40, seed = 2) {
   Xnum[cen] <- 0
   list(Xnum = Xnum, Xchr = Xchr, dl = unname(dl), cen = cen)
 }
+
+sim_lowrank <- function(n = 40, D = 10, r = 2, seed = 1) {
+  set.seed(seed)
+  L <- matrix(rnorm(n * r), n) %*% matrix(rnorm(r * D), r) + matrix(rnorm(D), n, D, byrow = TRUE)
+  X <- exp(L - rowMeans(L)) * runif(n, 50, 150)
+  colnames(X) <- paste0("p", seq_len(D))
+  rownames(X) <- paste0("s", seq_len(n))
+  X
+}
+
+lowrank_missing <- function(Xt, prop = 0.1, seed = 1) {
+  set.seed(seed)
+  n <- nrow(Xt); D <- ncol(Xt)
+  miss <- matrix(FALSE, n, D)
+  miss[sample(n * D, round(prop * n * D))] <- TRUE
+  miss[, 1] <- FALSE
+  for (k in 1:3) {
+    cm <- matrix(apply(ifelse(miss, NA, Xt), 2, max, na.rm = TRUE), n, D, byrow = TRUE)
+    miss[miss & Xt >= cm] <- FALSE
+  }
+  miss
+}
+
+lowrank_censored <- function(Xt, q = 0.12) {
+  dl <- apply(Xt, 2, quantile, q)
+  dl[1] <- 0
+  cen <- Xt < matrix(dl, nrow(Xt), ncol(Xt), byrow = TRUE)
+  list(dl = unname(dl), cen = cen)
+}

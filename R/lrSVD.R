@@ -1,9 +1,7 @@
 lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
                   imp.missing = FALSE, beta = 0.5, method = c("ridge", "EM"),
-                  row.w = NULL, coeff.ridge = 1, threshold = 1e-4, seed = NULL, nb.init = 1,
+                  row.w = NULL, coeff.ridge = 1, threshold = 1e-6, seed = NULL, nb.init = 1,
                   max.iter = 1000, z.warning = 0.8, z.delete = TRUE, ...) {
-  
-  if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
   
   if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
     stop("X must be a data matrix with at least two rows and two columns")
@@ -25,6 +23,11 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
       stop(paste("Label", label, "was not found in the data set"))
   }
   
+  rnames <- rownames(X)
+  if (!is.na(label)) X[X==label] <- NA
+  X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+  if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
+  
   if (!is.null(row.w)) {
     if (!is.numeric(row.w) || length(row.w) != nrow(X) ||
         any(!is.finite(row.w)) || any(row.w < 0) || sum(row.w) <= 0) {
@@ -36,11 +39,7 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     if (is.character(dl)) stop("dl must be a numeric vector or matrix")
     if (is.null(dl)){ 
       
-      if (is.na(label)) {
-        dl <- apply(X, 2, function(x) min(x[!is.na(x)], na.rm = TRUE))
-      } else {
-        dl <- apply(X, 2, function(x) min(x[x != label], na.rm = TRUE))
-      }
+      dl <- apply(X, 2, function(x) min(x, na.rm = TRUE))
       
       warning("No dl vector or matrix provided. The minimum observed values for each column used as detection limits.")
     }
@@ -52,7 +51,7 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     }
     
     if (any(dl < 0, na.rm = TRUE) || any(!is.finite(dl), na.rm = TRUE)) {
-      stop("Detection limits in dl must be strictly positive and finite")
+      stop("Detection limits in dl must be non-negative and finite (use 0 where there is no detection limit)")
     }
     
   }
@@ -187,7 +186,7 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
   }
   
   impute <- function(X = NULL, dl = NULL, bal = NULL, frac = 0.65, ncp = 2, beta = 0.5, method=c("ridge","EM"),
-                     row.w = NULL, coeff.ridge = 1, threshold = 1e-4, seed = NULL, max.iter = 1000, init = 1, ...) {
+                     row.w = NULL, coeff.ridge = 1, threshold = 1e-6, seed = NULL, max.iter = 1000, init = 1, ...) {
     
     moy.p <- function(V, poids) {
       res <- sum(V * poids, na.rm = TRUE) / sum(poids[!is.na(V)])
@@ -199,8 +198,6 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     }
     
     nb.iter <- 1
-    old <- Inf
-    objective <- 0
     if (!is.null(seed)) {set.seed(seed)} 
     
     missRaw <- which(is.na(X))
@@ -211,8 +208,12 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     caux <- rowSums(Xaux, na.rm = TRUE)
     
     if (imp.missing == FALSE) {
-      if (init == 1) {X[missRaw] <- frac * dl[missRaw]} 
-      else {X[missRaw] <- runif(1, 0.50, 0.8) * dl[missRaw]}
+      fr <- if (init == 1) frac else runif(1, 0.50, 0.8)
+      est <- matrix(0, nrow(X), ncol(X))
+      est[missRaw] <- fr * dl[missRaw]
+      adj <- 1 - rowSums(est) / caux
+      adj[adj <= 0] <- 1
+      X[missRaw] <- (est / adj)[missRaw]
     } else {
       gmeans <- apply(Xaux, 2, function(x) gm(x[!is.na(x) & x > 0], na.rm = TRUE))
       
@@ -234,25 +235,28 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     
     Xhat <- t(bal %*% t(log(X)))
     ncp <- min(ncp, ncol(Xhat), nrow(Xhat) - 1)
-    mean.p.or = mean.p <- apply(Xhat, 2, moy.p, row.w)
+    mean.p <- apply(Xhat, 2, moy.p, row.w)
     Xhat <- t(t(Xhat) - mean.p)
     X <- exp(t(t(bal) %*% t(Xhat)))
     
     X <- X / rowSums(X) 
-    fittedX <- fittedXus <- Xhat
-    fittedXRaw <- fittedXusRaw <- X
+    fittedX <- Xhat
+    fittedXRaw <- X
+    obsMask <- !is.na(Xaux)
+    mean.fit <- mean.p
+    Mstar.old <- t(t(Xhat) + mean.p)
     
     if (ncp == 0) {nb.iter <- 0}
     
     while (nb.iter > 0) {
-      X[missRaw] <- fittedXRaw[missRaw]
+      X[missRaw] <- (fittedXRaw * exp(rowMeans(log(X)) - rowMeans(log(fittedXRaw))))[missRaw]
       Xhat <- t(bal %*% t(log(X)))
       Xhat <- t(t(Xhat) + mean.p)
       mean.p <- apply(Xhat, 2, moy.p, row.w)
       X <- exp(t(t(bal) %*% t(Xhat)))
       
       X <- X / rowSums(X)
-      Xaux2 <- X * caux
+      Xaux2 <- X * caux / rowSums(X * obsMask)
       viol <- which(Xaux2 > dl)
       Xaux2[viol] <- dl[viol]
       
@@ -268,15 +272,16 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
       
       X <- X / rowSums(X)
       
-      fittedXusRC <- t(t(fittedXus) + mean.p)
-      fittedXusRCRaw <- exp(t(t(bal) %*% t(fittedXusRC)))
+      fittedXRC <- t(t(fittedX) + mean.fit)
+      fittedXRCRaw <- exp(t(t(bal) %*% t(fittedXRC)))
       
-      fittedXusRCRaw <- fittedXusRCRaw / rowSums(fittedXusRCRaw)
+      fittedXRCRaw <- fittedXRCRaw / rowSums(fittedXRCRaw)
       
-      X[obsRaw] <- ((fittedXusRCRaw[obsRaw]) ^ (1 - beta)) * ((X[obsRaw]) ^ beta)
+      Xo <- Xaux * rowSums(X * obsMask) / caux
+      X[obsRaw] <- ((fittedXRCRaw[obsRaw]) ^ (1 - beta)) * ((Xo[obsRaw]) ^ beta)
       
       X <- X / rowSums(X)
-      Xaux2 <- X * caux
+      Xaux2 <- X * caux / rowSums(X * obsMask)
       viol <- which(Xaux2 > dl)
       Xaux2[viol] <- dl[viol]
       
@@ -286,6 +291,7 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
       }
       
       Xhat <- t(bal %*% t(log(Xaux2)))
+      Mstar <- Xhat
       mean.p <- apply(Xhat, 2, moy.p, row.w)
       Xhat <- t(t(Xhat) - mean.p)
       X <- exp(t(t(bal) %*% t(Xhat)))
@@ -305,10 +311,6 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
       
       if (method == "EM") sigma2 <- 0
       
-      lambda.us <- svd.res$vs[1:ncp]
-      fittedXus <- tcrossprod(t(t(svd.res$U[, 1:ncp, drop = FALSE] * row.w) * lambda.us), svd.res$V[, 1:ncp, drop = FALSE])
-      fittedXus <- fittedXus / row.w
-      
       lambda.shrinked <- (svd.res$vs[1:ncp] ^ 2 - sigma2) / svd.res$vs[1:ncp]
       fittedX <- tcrossprod(t(t(svd.res$U[, 1:ncp, drop = FALSE] * row.w) * lambda.shrinked), svd.res$V[, 1:ncp, drop = FALSE])
       fittedX <- fittedX / row.w
@@ -316,31 +318,20 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
       fittedXRaw <- exp(t(t(bal) %*% t(fittedX)))
       
       fittedXRaw <- fittedXRaw / rowSums(fittedXRaw)
+      mean.fit <- mean.p
       
-      diffRaw <- X / fittedXRaw
-      diffRaw[missRaw] <- 1
-      
-      if (any(diffRaw <= 0, na.rm = TRUE)) {
-        stop("diffRaw contains non-positive values before log-ratio transformation")
-      }
-      
-      diff <- t(bal %*% t(log(diffRaw)))
-      objective <- sum(diff^2 * row.w)
-      criterion <- abs(1 - objective / old)
-      old <- objective
+      criterion <- sum((Mstar - Mstar.old)^2)
+      Mstar.old <- Mstar
       nb.iter <- nb.iter + 1
       
-      if (!is.nan(criterion)) {
-        if ((criterion < threshold) && (nb.iter > 5))  nb.iter <- 0
-        if ((objective < threshold) && (nb.iter > 5))  nb.iter <- 0
-      }
+      if (nb.iter > 2 && criterion <= threshold) nb.iter <- 0
       if (nb.iter > max.iter) {
         nb.iter <- 0
         warning(paste("Stopped after ", max.iter, " iterations"))
       }
     }
     
-    Xhat <- t(t(Xhat) + mean.p.or)
+    Xhat <- t(t(Xhat) + mean.p)
     X <- exp(t(t(bal) %*% t(Xhat)))
     
     X <- X / rowSums(X)
@@ -351,14 +342,9 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     }
     
     
-    completeObs <- Xaux / rowSums(Xaux, na.rm = TRUE)
-    completeObs[missRaw] <- X[missRaw]
-    completeObs <- completeObs / rowSums(completeObs)
-    completeObs <- completeObs * caux
-    viol <- which(completeObs > dl)
-    completeObs[viol] <- dl[viol]
-    completeObs[obsRaw] <- Xaux[obsRaw]
-    
+    completeObs <- Xaux
+    imp <- X * caux / rowSums(X * obsMask)
+    completeObs[missRaw] <- pmin(imp[missRaw], dl[missRaw])
     completeObs <- completeObs / rowSums(completeObs)
     fittedX <- t(t(fittedX) + mean.p)
     fittedXRaw <- exp(t(t(bal) %*% t(fittedX)))
@@ -374,12 +360,6 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
   X <- as.data.frame(X)
   nn <- nrow(X)
   D <- ncol(X)
-  
-  if (!is.na(label)) {
-    X[X == label] <- NA
-  }
-  
-  X <- as.data.frame(apply(X, 2, as.numeric))
   
   c <- rowSums(X, na.rm = TRUE)
   
@@ -516,6 +496,10 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
   
   observedRaw <- which(!is.na(X))
   missingRaw <- which(is.na(X))
+  
+  if (imp.missing == FALSE && any(dl[missingRaw] <= 0)) {
+    stop("Detection limits for censored values must be strictly positive: dl is 0 for at least one censored value (check the dl given for that column or cell)")
+  }
   Xmax <- matrix(apply(X, 2, max, na.rm = TRUE), nrow = nn, ncol = ncol(X), byrow = TRUE)
   
   if (any(!is.finite(Xmax))) {
@@ -547,6 +531,7 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
   
   Y <- res.impute$completeObs
   XauxClosed <- XauxClosed[, order(-pz), drop = FALSE]
+  Y <- Y / rowSums(Y * !is.na(XauxClosed))
   XauxClosed[missingRaw] <- Y[missingRaw]
   X <- XauxClosed * c
   

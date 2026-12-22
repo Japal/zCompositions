@@ -40,7 +40,7 @@ Palarea-Albaladejo J. and Martin-Fernandez J.A., 2015. zCompositions -- R packag
 for multivariate imputation of left-censored data under a compositional approach.
 Chemometrics and Intelligent Laboratory Systems 143: 85-96.
 
-Palarea-Albaladejo, J, Antoni Martín-Fernández, J, Ruiz-Gazen, A, Thomas-Agnan, C., 2022. lrSVD: An efficient imputation algorithm for incomplete high-throughput compositional data. Journal of Chemometrics 36: e3459.
+Palarea-Albaladejo, J, Martín-Fernández, JA, Ruiz-Gazen, A, Thomas-Agnan, C., 2022. lrSVD: An efficient imputation algorithm for incomplete high-throughput compositional data. Journal of Chemometrics 36: e3459.
 }
 \keyword{compositional data}
 \seealso{
