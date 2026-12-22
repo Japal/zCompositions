@@ -24,7 +24,7 @@ cmultRepl <- function(X, label= 0, method= c("GBM","SQ","BL","CZM","user"),
   
   rnames <- rownames(X)
   if (!is.na(label)) X[X==label] <- NA
-  X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+  X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); y <- suppressWarnings(as.numeric(x)); if (any(is.na(y) & !is.na(x))) stop("X contains non-numeric values that do not match label (e.g. \"", x[is.na(y) & !is.na(x)][1], "\" in column ", if (is.null(colnames(X))) j else colnames(X)[j], "): correct them, or use label to mark censored or missing values"); y})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
   if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
   
   X <- as.data.frame(X)

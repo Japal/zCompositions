@@ -311,7 +311,7 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
   
   cn0 <- colnames(X)
   
-  X <- as.data.frame(matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rownames(X), colnames(X))))
+  X <- as.data.frame(matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); y <- suppressWarnings(as.numeric(x)); if (any(is.na(y) & !is.na(x))) stop("X contains non-numeric values (e.g. \"", x[is.na(y) & !is.na(x)][1], "\" in column ", if (is.null(colnames(X))) j else colnames(X)[j], "): all entries of X must be numeric"); y})), nrow = nrow(X), dimnames = list(rownames(X), colnames(X))))
   
   if (!is.null(cn0)) {
     colnames(X) <- cn0

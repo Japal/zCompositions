@@ -66,7 +66,7 @@ lrEMplus <- function(X, dl = NULL, rob = FALSE, ini.cov = c("complete.obs", "mul
   
   X <- as.data.frame(X)
   nn <- nrow(X); D <- ncol(X)
-  X <- as.data.frame(matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rownames(X), colnames(X))))
+  X <- as.data.frame(matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); y <- suppressWarnings(as.numeric(x)); if (any(is.na(y) & !is.na(x))) stop("X contains non-numeric values (e.g. \"", x[is.na(y) & !is.na(x)][1], "\" in column ", if (is.null(colnames(X))) j else colnames(X)[j], "): use 0 for values below the detection limit and NA for missing values"); y})), nrow = nrow(X), dimnames = list(rownames(X), colnames(X))))
   c <- rowSums(X, na.rm=TRUE)
   
   checkNumZerosCol <- colSums(is.na(X) | X == 0, na.rm = TRUE)

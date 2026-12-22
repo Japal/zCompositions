@@ -49,7 +49,11 @@ splineKM <- function(x, label = NULL, dl = NULL, n.knots = NULL,
     }
   }
   
-  x <- as.numeric(x)
+  xn <- suppressWarnings(as.numeric(x))
+  if (any(is.na(xn) & !is.na(x))) {
+    stop("x contains non-numeric values that do not match label (e.g. \"", x[is.na(xn) & !is.na(x)][1], "\"): correct them, or use label to mark censored values")
+  }
+  x <- xn
   
   if (any(x < 0, na.rm = TRUE)) {
     stop("x contains negative values")
