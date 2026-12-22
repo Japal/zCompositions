@@ -35,7 +35,7 @@ lrSVD(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
 
 \item{coeff.ridge}{Used when \code{method = "ridge"} (default = 1).}
 
-\item{threshold}{Threshold for assessing convergence. The algorithm stops when the squared Frobenius norm of the difference between the log-ratio coordinates of the imputed data matrix in two consecutive iterations is not larger than \code{threshold} (default = 1e-10).}
+\item{threshold}{Convergence tolerance of the iterative algorithm. The algorithm stops when the squared Frobenius norm of the difference between the log-ratio coordinates of the imputed data matrix in two consecutive iterations is not larger than \code{threshold} (default = 1e-10).}
 
 \item{seed}{Seed for the random initialisations of the algorithm when \code{nb.init} > 1 (default \code{seed = NULL}).}
 

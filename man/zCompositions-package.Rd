@@ -11,8 +11,8 @@ Following compositional data analysis principles, this package provides simple a
 \tabular{ll}{
 Package: \tab zCompositions\cr
 Type: \tab Package\cr
-Version: \tab 1.6.0\cr
-Date: \tab 2025-07-07\cr
+Version: \tab 1.7\cr
+Date: \tab 2026-12-22\cr
 License: \tab GPL (>= 2)\cr
 }
 }

@@ -2,8 +2,8 @@ Package: zCompositions
 Type: Package
 Title: Treatment of Zeros, Left-Censored and Missing Values in
         Compositional Data Sets
-Version: 1.6.3
-Date: 2026-12-21
+Version: 1.7
+Date: 2026-12-22
 Authors@R: 
     c(person(given = "Javier",
              family = "Palarea-Albaladejo",
