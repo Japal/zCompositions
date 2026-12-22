@@ -1,6 +1,6 @@
 lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
                   imp.missing = FALSE, beta = 0.5, method = c("ridge", "EM"),
-                  row.w = NULL, coeff.ridge = 1, threshold = 1e-6, seed = NULL, nb.init = 1,
+                  row.w = NULL, coeff.ridge = 1, threshold = 1e-10, seed = NULL, nb.init = 1,
                   max.iter = 1000, z.warning = 0.8, z.delete = TRUE, ...) {
   
   if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
@@ -186,7 +186,7 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
   }
   
   impute <- function(X = NULL, dl = NULL, bal = NULL, frac = 0.65, ncp = 2, beta = 0.5, method=c("ridge","EM"),
-                     row.w = NULL, coeff.ridge = 1, threshold = 1e-6, seed = NULL, max.iter = 1000, init = 1, ...) {
+                     row.w = NULL, coeff.ridge = 1, threshold = 1e-10, seed = NULL, max.iter = 1000, init = 1, ...) {
     
     moy.p <- function(V, poids) {
       res <- sum(V * poids, na.rm = TRUE) / sum(poids[!is.na(V)])
@@ -197,7 +197,6 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
       exp(sum(log(x), na.rm = na.rm) / n_valid)
     }
     
-    nb.iter <- 1
     if (!is.null(seed)) {set.seed(seed)} 
     
     missRaw <- which(is.na(X))
@@ -206,6 +205,10 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     Xaux <- X 
     
     caux <- rowSums(Xaux, na.rm = TRUE)
+    
+    if (any(caux <= 0)) {
+      stop("At least one row has zero observed sum; log-ratio imputation cannot proceed")
+    }
     
     if (imp.missing == FALSE) {
       fr <- if (init == 1) frac else runif(1, 0.50, 0.8)
@@ -233,75 +236,34 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
     }
     
     
-    Xhat <- t(bal %*% t(log(X)))
-    ncp <- min(ncp, ncol(Xhat), nrow(Xhat) - 1)
-    mean.p <- apply(Xhat, 2, moy.p, row.w)
-    Xhat <- t(t(Xhat) - mean.p)
-    X <- exp(t(t(bal) %*% t(Xhat)))
-    
-    X <- X / rowSums(X) 
-    fittedX <- Xhat
-    fittedXRaw <- X
     obsMask <- !is.na(Xaux)
-    mean.fit <- mean.p
-    Mstar.old <- t(t(Xhat) + mean.p)
+    ncp <- min(ncp, ncol(X) - 1, nrow(X) - 1)
     
-    if (ncp == 0) {nb.iter <- 0}
+    olr <- function(X) t(bal %*% t(log(X)))
     
-    while (nb.iter > 0) {
-      X[missRaw] <- (fittedXRaw * exp(rowMeans(log(X)) - rowMeans(log(fittedXRaw))))[missRaw]
-      Xhat <- t(bal %*% t(log(X)))
-      Xhat <- t(t(Xhat) + mean.p)
-      mean.p <- apply(Xhat, 2, moy.p, row.w)
+    olr.inv <- function(Xhat) {
       X <- exp(t(t(bal) %*% t(Xhat)))
-      
-      X <- X / rowSums(X)
-      Xaux2 <- X * caux / rowSums(X * obsMask)
-      viol <- which(Xaux2 > dl)
-      Xaux2[viol] <- dl[viol]
-      
-      
-      if (any(Xaux2 <= 0, na.rm = TRUE)) {
+      X / rowSums(X)
+    }
+    
+    bound <- function(X) {
+      X <- X * caux / rowSums(X * obsMask)
+      viol <- which(X > dl)
+      X[viol] <- dl[viol]
+      if (any(X <= 0, na.rm = TRUE)) {
         stop("Xaux2 contains non-positive values before log-ratio transformation")
       }
-      
-      
-      Xhat <- t(bal %*% t(log(Xaux2)))
-      mean.p <- apply(Xhat, 2, moy.p, row.w)
-      X <- exp(t(t(bal) %*% t(Xhat)))
-      
-      X <- X / rowSums(X)
-      
-      fittedXRC <- t(t(fittedX) + mean.fit)
-      fittedXRCRaw <- exp(t(t(bal) %*% t(fittedXRC)))
-      
-      fittedXRCRaw <- fittedXRCRaw / rowSums(fittedXRCRaw)
-      
-      Xo <- Xaux * rowSums(X * obsMask) / caux
-      X[obsRaw] <- ((fittedXRCRaw[obsRaw]) ^ (1 - beta)) * ((Xo[obsRaw]) ^ beta)
-      
-      X <- X / rowSums(X)
-      Xaux2 <- X * caux / rowSums(X * obsMask)
-      viol <- which(Xaux2 > dl)
-      Xaux2[viol] <- dl[viol]
-      
-      
-      if (any(Xaux2 <= 0, na.rm = TRUE)) {
-        stop("Xaux2 contains non-positive values before log-ratio transformation")
-      }
-      
-      Xhat <- t(bal %*% t(log(Xaux2)))
-      Mstar <- Xhat
-      mean.p <- apply(Xhat, 2, moy.p, row.w)
-      Xhat <- t(t(Xhat) - mean.p)
-      X <- exp(t(t(bal) %*% t(Xhat)))
-
-      X <- X / rowSums(X)
+      X
+    }
+    
+    step <- function(Mstar) {
+      mean.p <- apply(Mstar, 2, moy.p, row.w)
+      Xhat <- t(t(Mstar) - mean.p)
+      X <- olr.inv(Xhat)
       svd.res <- svd.triplet(Xhat, row.w = row.w, ncp = ncp)
       
       sigma2 <- nrow(Xhat) * ncol(Xhat) / min(ncol(Xhat), nrow(Xhat) - 1) * sum((svd.res$vs[-c(1:ncp)] ^ 2) / 
                                                                                   ((nrow(Xhat) - 1) * ncol(Xhat) - (nrow(Xhat) - 1) * ncp - ncol(Xhat) * ncp + ncp ^ 2))
-      
       
       if ((ncp + 1) <= length(svd.res$vs)) {
         sigma2 <- min(sigma2 * coeff.ridge, svd.res$vs[ncp + 1] ^ 2)
@@ -314,47 +276,63 @@ lrSVD <- function(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
       lambda.shrinked <- (svd.res$vs[1:ncp] ^ 2 - sigma2) / svd.res$vs[1:ncp]
       fittedX <- tcrossprod(t(t(svd.res$U[, 1:ncp, drop = FALSE] * row.w) * lambda.shrinked), svd.res$V[, 1:ncp, drop = FALSE])
       fittedX <- fittedX / row.w
+      fittedXRaw <- olr.inv(fittedX)
       
-      fittedXRaw <- exp(t(t(bal) %*% t(fittedX)))
+      X[missRaw] <- (fittedXRaw * exp(rowMeans(log(X)) - rowMeans(log(fittedXRaw))))[missRaw]
+      X <- bound(olr.inv(t(t(olr(X)) + mean.p)))
+      X <- X / rowSums(X)
       
-      fittedXRaw <- fittedXRaw / rowSums(fittedXRaw)
-      mean.fit <- mean.p
+      fittedXRCRaw <- olr.inv(t(t(fittedX) + mean.p))
+      Xo <- Xaux * rowSums(X * obsMask) / caux
+      X[obsRaw] <- ((fittedXRCRaw[obsRaw]) ^ (1 - beta)) * ((Xo[obsRaw]) ^ beta)
       
-      criterion <- sum((Mstar - Mstar.old)^2)
-      Mstar.old <- Mstar
+      olr(bound(X / rowSums(X)))
+    }
+    
+    Mstar <- olr(bound(X))
+    nb.iter <- 0
+    step.max <- 1
+    
+    while (ncp > 0) {
+      M1 <- step(Mstar)
       nb.iter <- nb.iter + 1
-      
-      if (nb.iter > 2 && criterion <= threshold) nb.iter <- 0
-      if (nb.iter > max.iter) {
-        nb.iter <- 0
-        warning(paste("Stopped after ", max.iter, " iterations"))
+      criterion <- sum((M1 - Mstar) ^ 2)
+      if (criterion <= threshold) {
+        Mstar <- M1
+        break
       }
+      if (nb.iter >= max.iter) {
+        Mstar <- M1
+        warning(paste0("Stopped after ", max.iter, " iterations without reaching convergence; consider increasing max.iter or reducing ncp"))
+        break
+      }
+      if (nb.iter + 2 > max.iter) {
+        Mstar <- M1
+        next
+      }
+      M2 <- step(M1)
+      r <- M1 - Mstar
+      v <- M2 - 2 * M1 + Mstar
+      alpha <- max(1, min(step.max, sqrt(criterion / sum(v ^ 2))))
+      if (alpha == step.max) step.max <- 4 * step.max
+      Mnew <- tryCatch(step(Mstar + 2 * alpha * r + alpha ^ 2 * v), error = function(e) NULL)
+      nb.iter <- nb.iter + 2
+      if (is.null(Mnew) || any(!is.finite(Mnew))) {
+        Mnew <- M2
+        step.max <- max(1, step.max / 4)
+      }
+      Mstar <- Mnew
     }
     
-    Xhat <- t(t(Xhat) + mean.p)
-    X <- exp(t(t(bal) %*% t(Xhat)))
-    
-    X <- X / rowSums(X)
-    
-    
-    if (any(rowSums(Xaux, na.rm = TRUE) <= 0)) {
-      stop("At least one row has zero observed sum; log-ratio imputation cannot proceed")
-    }
-    
-    
+    X <- olr.inv(Mstar)
     completeObs <- Xaux
     imp <- X * caux / rowSums(X * obsMask)
     completeObs[missRaw] <- pmin(imp[missRaw], dl[missRaw])
     completeObs <- completeObs / rowSums(completeObs)
-    fittedX <- t(t(fittedX) + mean.p)
-    fittedXRaw <- exp(t(t(bal) %*% t(fittedX)))
-    
-    fittedXRaw <- fittedXRaw / rowSums(fittedXRaw)
     
     result <- list()
     result$completeObs <- completeObs
-    result$fittedX <- fittedXRaw
-    return(result) 
+    return(result)
   }
   
   X <- as.data.frame(X)

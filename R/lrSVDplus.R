@@ -1,5 +1,5 @@
 lrSVDplus <- function(X, dl = NULL, frac = 0.65, ncp = 2, beta = 0.5, method = c("ridge", "EM"), row.w = NULL,
-                      coeff.ridge = 1, threshold = 1e-6, seed = NULL, nb.init = 1, max.iter = 1000,
+                      coeff.ridge = 1, threshold = 1e-10, seed = NULL, nb.init = 1, max.iter = 1000,
                       z.warning=0.8, z.delete=TRUE, ...) {
   
   if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
@@ -175,7 +175,7 @@ lrSVDplus <- function(X, dl = NULL, frac = 0.65, ncp = 2, beta = 0.5, method = c
   }
   
   impute <- function(X = NULL, dl = NULL, bal = NULL, frac = 0.65, ncp = 2, beta = 0.5, method = c("ridge", "EM"),
-                     row.w = NULL, coeff.ridge = 1, threshold = 1e-6, seed = NULL, max.iter = 1000, init = 1, ...) {
+                     row.w = NULL, coeff.ridge = 1, threshold = 1e-10, seed = NULL, max.iter = 1000, init = 1, ...) {
     # (scale argument removed: no scaling of olr columns by (weighted) variance allowed)
     
     # Weighted AVERAGE = moyenne poids
@@ -189,7 +189,6 @@ lrSVDplus <- function(X, dl = NULL, frac = 0.65, ncp = 2, beta = 0.5, method = c
       exp(sum(log(x), na.rm = na.rm) / n_valid)
     }
     
-    nb.iter <- 1
     if (!is.null(seed)) {set.seed(seed)} # fix seed to have same results
     
     # OLR of initial DATA MATRIX
@@ -203,6 +202,10 @@ lrSVDplus <- function(X, dl = NULL, frac = 0.65, ncp = 2, beta = 0.5, method = c
     Xaux <- X # copy original raw data with NA and zeros
     
     caux <- apply(Xaux, 1, sum, na.rm = TRUE)
+    
+    if (any(caux <= 0)) {
+      stop("At least one row has zero observed sum; log-ratio imputation cannot proceed")
+    }
     
     # Initial imputation of zeros
     fr <- if (init == 1) frac else runif(1, 0.50, 0.8)
@@ -228,89 +231,35 @@ lrSVDplus <- function(X, dl = NULL, frac = 0.65, ncp = 2, beta = 0.5, method = c
       stop("X contains non-positive values before log-ratio transformation")
     }
     
-    # Xhat: OLR-coordinates
-    Xhat <- t(bal %*% t(log(X)))
-    
-    # Number of components
-    ncp <- min(ncp, ncol(Xhat), nrow(Xhat) - 1)
-    # Weighted column mean
-    mean.p <- apply(Xhat, 2, moy.p, row.w)
-    # Matrix centring
-    Xhat <- t(t(Xhat) - mean.p)
-    
-    # update X: olr.inv(Xhat)
-    X <- exp(t(t(bal) %*% t(Xhat)))
-    X <- X / apply(X, 1, sum)
-    # aux data matrix for observed and non-observed data
-    fittedX <- Xhat
-    fittedXRaw <- X
+    unRaw <- c(missRaw, zeRaw)
     obsMask <- !is.na(Xaux) & Xaux != 0
-    mean.fit <- mean.p
-    Mstar.old <- t(t(Xhat) + mean.p)
-    if (ncp == 0) {nb.iter <- 0}
+    ncp <- min(ncp, ncol(X) - 1, nrow(X) - 1)
     
-    while (nb.iter > 0) {
-      # Update data matrix
-      fittedXRawS <- fittedXRaw * exp(rowMeans(log(X)) - rowMeans(log(fittedXRaw)))
-      X[missRaw] <- fittedXRawS[missRaw]
-      X[zeRaw] <- fittedXRawS[zeRaw]
-      # Xhat: OLR-coordinates
-      Xhat <- t(bal %*% t(log(X)))
-      # Recover the centre
-      Xhat <- t(t(Xhat) + mean.p)
-      mean.p <- apply(Xhat, 2, moy.p, row.w)
-      # violations check
+    olr <- function(X) t(bal %*% t(log(X)))
+    
+    olr.inv <- function(Xhat) {
       X <- exp(t(t(bal) %*% t(Xhat)))
-      X <- X/apply(X, 1, sum)
-      Xaux2 <- X * caux / rowSums(X * obsMask)
-      viol <- which(Xaux2 > dl)
-      Xaux2[viol] <- dl[viol]
-      
-      if (any(Xaux2 <= 0, na.rm = TRUE)) {
+      X / rowSums(X)
+    }
+    
+    bound <- function(X) {
+      X <- X * caux / rowSums(X * obsMask)
+      viol <- which(X > dl)
+      X[viol] <- dl[viol]
+      if (any(X <= 0, na.rm = TRUE)) {
         stop("Xaux2 contains non-positive values before log-ratio transformation")
       }
-      
-      Xhat <- t(bal %*% t(log(Xaux2)))
-      mean.p <- apply(Xhat, 2, moy.p, row.w)
-      # Update X: olr.inv(Xhat)
-      X <- exp(t(t(bal) %*% t(Xhat)))
-      X <- X / apply(X, 1, sum)
-      # Impute observed values
-      fittedXRC <- t(t(fittedX) + mean.fit)
-      fittedXRCRaw <- exp(t(t(bal) %*% t(fittedXRC)))
-      fittedXRCRaw <- fittedXRCRaw / apply(fittedXRCRaw, 1, sum)
-      
-      Xo <- Xaux * rowSums(X * obsMask) / caux
-      X[obsRaw] <- ((fittedXRCRaw[obsRaw]) ^ (1 - beta)) * ((Xo[obsRaw]) ^ beta)
-      
-      # check DL
-      X <- X / apply(X, 1, sum)
-      Xaux2 <- X * caux / rowSums(X * obsMask)
-      viol <- which(Xaux2 > dl)
-      Xaux2[viol] <- dl[viol]
-      
-      if (any(Xaux2 <= 0, na.rm = TRUE)) {
-        stop("Xaux2 contains non-positive values before log-ratio transformation")
-      }
-      
-      # Xhat: OLR-coordinates
-      Xhat <- t(bal %*% t(log(Xaux2)))
-      Mstar <- Xhat
-      mean.p <- apply(Xhat, 2, moy.p, row.w)
-      # Centring
-      Xhat <- t(t(Xhat) - mean.p)
-      
-      # Update X
-      # INV-OLR
-      X <- exp(t(t(bal) %*% t(Xhat)))
-      X <- X / apply(X, 1, sum)
-      # SVD calculation WEIGHTED by row.w and rank ncp
+      X
+    }
+    
+    step <- function(Mstar) {
+      mean.p <- apply(Mstar, 2, moy.p, row.w)
+      Xhat <- t(t(Mstar) - mean.p)
+      X <- olr.inv(Xhat)
       svd.res <- svd.triplet(Xhat, row.w = row.w, ncp = ncp)
-      sigma2  <-
-        nrow(Xhat) * ncol(Xhat) / min(ncol(Xhat), nrow(Xhat) - 1) * sum((svd.res$vs[-c(1:ncp)] ^
-                                                                           2) / ((nrow(Xhat) - 1) * ncol(Xhat) - (nrow(Xhat) - 1) * ncp - ncol(Xhat) * ncp + ncp ^
-                                                                                   2
-                                                                           ))
+      
+      sigma2 <- nrow(Xhat) * ncol(Xhat) / min(ncol(Xhat), nrow(Xhat) - 1) * sum((svd.res$vs[-c(1:ncp)] ^ 2) / 
+                                                                                  ((nrow(Xhat) - 1) * ncol(Xhat) - (nrow(Xhat) - 1) * ncp - ncol(Xhat) * ncp + ncp ^ 2))
       
       if ((ncp + 1) <= length(svd.res$vs)) {
         sigma2 <- min(sigma2 * coeff.ridge, svd.res$vs[ncp + 1] ^ 2)
@@ -318,56 +267,67 @@ lrSVDplus <- function(X, dl = NULL, frac = 0.65, ncp = 2, beta = 0.5, method = c
         sigma2 <- sigma2 * coeff.ridge
       }
       
-      if (method == "EM")
-        sigma2 <- 0
-      # Lambda for regularisation
-      lambda.shrinked <-
-        (svd.res$vs[1:ncp] ^ 2 - sigma2) / svd.res$vs[1:ncp]
-      # Calculate new matrix for regularisation
-      fittedX <-
-        tcrossprod(t(t(svd.res$U[, 1:ncp, drop = FALSE] * row.w) * lambda.shrinked), svd.res$V[, 1:ncp, drop =
-                                                                                                 FALSE])
+      if (method == "EM") sigma2 <- 0
+      
+      lambda.shrinked <- (svd.res$vs[1:ncp] ^ 2 - sigma2) / svd.res$vs[1:ncp]
+      fittedX <- tcrossprod(t(t(svd.res$U[, 1:ncp, drop = FALSE] * row.w) * lambda.shrinked), svd.res$V[, 1:ncp, drop = FALSE])
       fittedX <- fittedX / row.w
+      fittedXRaw <- olr.inv(fittedX)
       
-      fittedXRaw <- exp(t(t(bal) %*% t(fittedX)))
-      fittedXRaw <- fittedXRaw / apply(fittedXRaw, 1, sum)
-      mean.fit <- mean.p
+      X[unRaw] <- (fittedXRaw * exp(rowMeans(log(X)) - rowMeans(log(fittedXRaw))))[unRaw]
+      X <- bound(olr.inv(t(t(olr(X)) + mean.p)))
+      X <- X / rowSums(X)
       
-      criterion <- sum((Mstar - Mstar.old)^2)
-      Mstar.old <- Mstar
-      nb.iter <- nb.iter + 1
-      if (nb.iter > 2 && criterion <= threshold) nb.iter <- 0
-      if (nb.iter > max.iter) {
-        nb.iter <- 0
-        warning(paste("Stopped after ", max.iter, " iterations"))
-      }
+      fittedXRCRaw <- olr.inv(t(t(fittedX) + mean.p))
+      Xo <- Xaux * rowSums(X * obsMask) / caux
+      X[obsRaw] <- ((fittedXRCRaw[obsRaw]) ^ (1 - beta)) * ((Xo[obsRaw]) ^ beta)
+      
+      olr(bound(X / rowSums(X)))
     }
-    # END LOOP WHILE
     
-    # Preparing the result
-    Xhat <- t(t(Xhat) + mean.p)
+    Mstar <- olr(bound(X))
+    nb.iter <- 0
+    step.max <- 1
     
-    # Update X
-    # INV-OLR
-    X <- exp(t(t(bal) %*% t(Xhat)))
-    X <- X / apply(X, 1, sum)
-    # completeObs
+    while (ncp > 0) {
+      M1 <- step(Mstar)
+      nb.iter <- nb.iter + 1
+      criterion <- sum((M1 - Mstar) ^ 2)
+      if (criterion <= threshold) {
+        Mstar <- M1
+        break
+      }
+      if (nb.iter >= max.iter) {
+        Mstar <- M1
+        warning(paste0("Stopped after ", max.iter, " iterations without reaching convergence; consider increasing max.iter or reducing ncp"))
+        break
+      }
+      if (nb.iter + 2 > max.iter) {
+        Mstar <- M1
+        next
+      }
+      M2 <- step(M1)
+      r <- M1 - Mstar
+      v <- M2 - 2 * M1 + Mstar
+      alpha <- max(1, min(step.max, sqrt(criterion / sum(v ^ 2))))
+      if (alpha == step.max) step.max <- 4 * step.max
+      Mnew <- tryCatch(step(Mstar + 2 * alpha * r + alpha ^ 2 * v), error = function(e) NULL)
+      nb.iter <- nb.iter + 2
+      if (is.null(Mnew) || any(!is.finite(Mnew))) {
+        Mnew <- M2
+        step.max <- max(1, step.max / 4)
+      }
+      Mstar <- Mnew
+    }
+    
+    X <- olr.inv(Mstar)
     completeObs <- Xaux
     imp <- X * caux / rowSums(X * obsMask)
-    un <- c(missRaw, zeRaw)
-    completeObs[un] <- pmin(imp[un], dl[un])
+    completeObs[unRaw] <- pmin(imp[unRaw], dl[unRaw])
     completeObs <- completeObs / rowSums(completeObs)
-    #
-    fittedX <- t(t(fittedX) + mean.p)
     
-    # INV-OLR
-    fittedXRaw <- exp(t(t(bal) %*% t(fittedX)))
-    fittedXRaw <- fittedXRaw / apply(fittedXRaw, 1, sum)
-    
-    # Return complete matrix and imputed matrix
     result <- list()
     result$completeObs <- completeObs
-    result$fittedX <- fittedXRaw
     return(result)
   }
   # end IMPUTE function

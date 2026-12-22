@@ -7,7 +7,7 @@ CHANGES IN zCompositions VERSION 1.6.3 [2026-12]:
 MODIFICATIONS
 
 * lrEM, lrDA, lrEMplus, lrSVD, lrSVDplus, multLN, multKM, splineKM, multRepl, multReplus, cmultRepl, perLog, zPatterns: bug fixes and code refinements.
-* lrSVD, lrSVDplus: algorithm aligned with Palarea-Albaladejo et al. (2022) (initial multiplicative replacement, convergence criterion, imputation step); default threshold changed to 1e-06.
+* lrSVD, lrSVDplus: algorithm aligned with Palarea-Albaladejo et al. (2022) (initial multiplicative replacement, convergence criterion, imputation step); performance improvements, including the SQUAREM method (Varadhan and Roland, 2008) for faster convergence; default threshold changed to 1e-10.
 * Character labels (e.g. label = "<dl") now work as documented, and row names are kept in the output.
 * perLog: permutation p-values computed as (1 + b)/(R + 1); results returned with a message when no significant difference is found; print method added.
 * Documentation updates.

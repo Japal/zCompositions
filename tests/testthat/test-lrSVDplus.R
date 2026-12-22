@@ -29,3 +29,10 @@ test_that("lrSVDplus keeps the row names and stops clearly when a zero has a zer
   dl[1] <- 0
   expect_error(lrSVDplus(X, dl = dl, ncp = 1), "zeros.*strictly positive")
 })
+
+test_that("lrSVDplus with the default settings reaches the solution on a slowly converging pattern", {
+  p <- lowrank_zeros_missing(2)
+  out <- as.matrix(lrSVDplus(p$X, dl = p$dl, ncp = 2, method = "EM"))
+  expect_lt(max(abs(log(out[p$un] / p$Xt[p$un]))), 0.01)
+  expect_warning(lrSVDplus(p$X, dl = p$dl, ncp = 2, max.iter = 5), "Stopped after 5 iterations")
+})

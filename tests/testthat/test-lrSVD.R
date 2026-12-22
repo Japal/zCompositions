@@ -97,3 +97,22 @@ test_that("lrSVD keeps the original row names when z.delete removes a row", {
   out <- suppressWarnings(lrSVD(X, label = 0, dl = c(s$dl[1:2], 1, 0), ncp = 1, z.warning = 0.6))
   expect_identical(rownames(out), rownames(X)[-3])
 })
+
+test_that("lrSVD with the default settings reaches the solution on slowly converging censoring patterns", {
+  for (s in c(1, 4)) {
+    Xt <- sim_lowrank(seed = s)
+    cs <- lowrank_censored(Xt)
+    X <- Xt
+    X[cs$cen] <- 0
+    out <- as.matrix(lrSVD(X, label = 0, dl = cs$dl, ncp = 2, method = "EM"))
+    expect_lt(max(abs(log(out[cs$cen] / Xt[cs$cen]))), 0.01)
+  }
+})
+
+test_that("lrSVD warns when max.iter is reached before convergence", {
+  Xt <- sim_lowrank(seed = 4)
+  cs <- lowrank_censored(Xt)
+  X <- Xt
+  X[cs$cen] <- 0
+  expect_warning(lrSVD(X, label = 0, dl = cs$dl, ncp = 2, max.iter = 5), "Stopped after 5 iterations")
+})

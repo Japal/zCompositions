@@ -10,7 +10,7 @@ This function can be also used to impute missing data instead by setting \code{i
 \usage{
 lrSVD(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2, 
          imp.missing=FALSE, beta = 0.5, method = c("ridge", "EM"),
-         row.w = NULL, coeff.ridge = 1, threshold = 1e-06, seed = NULL,
+         row.w = NULL, coeff.ridge = 1, threshold = 1e-10, seed = NULL,
          nb.init = 1, max.iter = 1000, z.warning = 0.8, z.delete = TRUE,
          ...)
 }
@@ -35,7 +35,7 @@ lrSVD(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
 
 \item{coeff.ridge}{Used when \code{method = "ridge"} (default = 1).}
 
-\item{threshold}{Threshold for assessing convergence. The algorithm stops when the squared Frobenius norm of the difference between the log-ratio coordinates of the imputed data matrix in two consecutive iterations is not larger than \code{threshold} (default = 1e-06).}
+\item{threshold}{Threshold for assessing convergence. The algorithm stops when the squared Frobenius norm of the difference between the log-ratio coordinates of the imputed data matrix in two consecutive iterations is not larger than \code{threshold} (default = 1e-10).}
 
 \item{seed}{Seed for the random initialisations of the algorithm when \code{nb.init} > 1 (default \code{seed = NULL}).}
 
@@ -50,7 +50,7 @@ lrSVD(X, label = NULL, dl = NULL, frac = 0.65, ncp = 2,
 
 }
 \details{
-This function implements an efficient imputation algorithm particularly suitable for the case of continuous high-dimensional (wide) compositional data sets (more columns than rows), although it is equally applicable to regular data sets. It is based on a low-rank representation of the data set by a principal components (PC) model as derived by singular value decomposition (SVD) of the data matrix, extending recent work on principal component imputation and matrix completion methods to the case of censored compositional data (the code builds on the function \code{imputePCA}; see \code{missMDA} package for more details). A preliminary imputation by multiplicative replacement (see \code{\link{multRepl}}) is conducted to initiate the iterative algorithm in log-ratio coordinates. Two steps, estimation of latent PC model loadings and imputation of empty data matrix cells using the model, are iteratively repeated until convergence. Parameter fitting in this context is performed by a regularisation method (ridge regression in this case) or by the expectation-maximisation (EM) algorithm. Regularization has been shown generally preferable and it is set as default method (note the regularisation parameter \code{coeff.ridge} set to 1 by default. If it is < 1 the result is closer to EM estimation, whereas for values > 1 it is closer to mean estimation).
+This function implements an efficient imputation algorithm particularly suitable for the case of continuous high-dimensional (wide) compositional data sets (more columns than rows), although it is equally applicable to regular data sets. It is based on a low-rank representation of the data set by a principal components (PC) model as derived by singular value decomposition (SVD) of the data matrix, extending recent work on principal component imputation and matrix completion methods to the case of censored compositional data (the code builds on the function \code{imputePCA}; see \code{missMDA} package for more details). A preliminary imputation by multiplicative replacement (see \code{\link{multRepl}}) is conducted to initiate the iterative algorithm in log-ratio coordinates. Two steps, estimation of latent PC model loadings and imputation of empty data matrix cells using the model, are iteratively repeated until convergence. The iterations are accelerated by the SQUAREM extrapolation method (Varadhan and Roland, 2008). Parameter fitting in this context is performed by a regularisation method (ridge regression in this case) or by the expectation-maximisation (EM) algorithm. Regularization has been shown generally preferable and it is set as default method (note the regularisation parameter \code{coeff.ridge} set to 1 by default. If it is < 1 the result is closer to EM estimation, whereas for values > 1 it is closer to mean estimation).
 
 An imputed data set is produced on the same scale as the input data set. If \code{X} is not closed to a constant sum, then the results are adjusted to provide a compositionally equivalent data set, expressed in the original scale, which leaves the absolute values of the observed components unaltered.
 
@@ -65,6 +65,8 @@ A \code{\link{data.frame}} object containing the imputed compositional data set 
 }
 \references{
 Palarea-Albaladejo, J, Martín-Fernández, JA, Ruiz-Gazen, A, Thomas-Agnan, C. lrSVD: An efficient imputation algorithm for incomplete high-throughput compositional data. Journal of Chemometrics 2022; 36: e3459.
+
+Varadhan, R, Roland, C. Simple and globally convergent methods for accelerating the convergence of any EM algorithm. Scandinavian Journal of Statistics 2008; 35: 335-353.
 }
 \seealso{
 \code{\link{zPatterns}}, \code{\link{lrSVD}}, \code{\link{lrDA}}, \code{\link{multRepl}}, \code{\link{multLN}}, \code{\link{multKM}}, \code{\link{cmultRepl}}, \code{\link{lrSVDplus}}

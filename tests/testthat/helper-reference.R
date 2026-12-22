@@ -134,3 +134,19 @@ lowrank_censored <- function(Xt, q = 0.12) {
   cen <- Xt < matrix(dl, nrow(Xt), ncol(Xt), byrow = TRUE)
   list(dl = unname(dl), cen = cen)
 }
+
+lowrank_zeros_missing <- function(seed) {
+  Xt <- sim_lowrank(seed = seed)
+  n <- nrow(Xt); D <- ncol(Xt)
+  dl <- apply(Xt, 2, quantile, 0.10)
+  dl[1:4] <- 0
+  zer <- Xt < matrix(dl, n, D, byrow = TRUE)
+  na <- matrix(FALSE, n, D)
+  na[, 2:4] <- matrix(runif(n * 3) < 0.1, n)
+  cm <- matrix(apply(ifelse(na, NA, Xt), 2, max, na.rm = TRUE), n, D, byrow = TRUE)
+  na[na & Xt >= cm] <- FALSE
+  X <- Xt
+  X[zer] <- 0
+  X[na] <- NA
+  list(Xt = Xt, X = X, dl = unname(dl), un = zer | na)
+}
