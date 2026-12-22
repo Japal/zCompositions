@@ -2,8 +2,6 @@ multKM <-
   function (X,label=NULL,dl=NULL,n.draws=1000,n.knots=NULL,z.warning=0.8,z.delete=TRUE)
   {
     
-    if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
-    
     if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
       stop("X must be a data matrix with at least two rows and two columns")
     }
@@ -18,13 +16,15 @@ multKM <-
       if (!any(is.na(X),na.rm=TRUE)) stop(paste("Label",label,"was not found in the data set"))
     }
     if (is.character(dl)) stop("dl must be a numeric vector or matrix")
+    
+    rnames <- rownames(X)
+    if (!is.na(label)) X[X==label] <- NA
+    X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+    if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
+    
     if (is.null(dl)){ 
       
-      if (is.na(label)) {
-        dl <- apply(X, 2, function(x) min(x[!is.na(x)], na.rm = TRUE))
-      } else {
-        dl <- apply(X, 2, function(x) min(x[x != label], na.rm = TRUE))
-      }
+      dl <- apply(X, 2, function(x) min(x, na.rm = TRUE))
       
       warning("No dl vector or matrix provided. The minimum observed values for each column used as detection limits.")
     }
@@ -36,7 +36,7 @@ multKM <-
     }
     
     if (any(dl < 0, na.rm = TRUE) || any(!is.finite(dl), na.rm = TRUE)) {
-      stop("Detection limits in dl must be strictly positive and finite")
+      stop("Detection limits in dl must be non-negative and finite (use 0 where there is no detection limit)")
     }
     
     if (ncol(dl)!=ncol(X)) stop("The number of columns in X and dl do not agree")
@@ -69,51 +69,53 @@ multKM <-
       stop("z.delete must be TRUE or FALSE")
     }
     
-    km.imp <- function(x,dl,n.knots.part,n.draws,...){
+    km.imp <- function(x,dl,n.knots.part,n.draws,cname){
       
       who <- is.na(x); w <- which(who)
+      
+      if (any(dl[who] <= 0, na.rm = TRUE) || any(!is.finite(dl[who]), na.rm = TRUE)) {
+        stop(paste("Detection limits for censored values must be strictly positive and finite: check dl for column", cname))
+      }
       
       xcen <- ifelse(who,TRUE,FALSE)
       x[who] <- dl[who]
       
       if (sum(!who) < 1) {
-        x[who] <- dl[who]
+        return(as.numeric(x))
+      }
+      
+      if (!any(dl[w] > min(x[!who]))) {
         return(as.numeric(x))
       }
       
       km.ecdf <- cenfit(x,xcen)
       x.km <- rev(km.ecdf@survfit$time) 
       y.km <- rev(km.ecdf@survfit$surv)
+      if (length(unique(x.km)) < 4) {
+        stop(paste("Too few distinct values in column", cname,
+                   "to fit a smoothing spline to its Kaplan-Meier ECDF (at least four are needed). Use multLN or multRepl instead"))
+      }
       if (is.null(n.knots.part)) {scdf <- smooth.spline(x.km,y.km)}
       if (!is.null(n.knots.part)) {scdf <- smooth.spline(x.km,y.km,nknots=n.knots.part)}
-      scdf.fun <- approxfun(scdf$x,scdf$y)
-      inv.scdf <- approxfun(scdf$y,scdf$x)
+      ys <- cummax(scdf$y)
+      scdf.fun <- approxfun(scdf$x,ys,rule=2)
+      inv.scdf <- approxfun(ys,scdf$x,ties="ordered")
+      lo <- max(0, ys[1])
       
       for (i in 1:length(w)){
         if (dl[w[i]] > min(x[!who])){
-    
-          temp <- inv.scdf(runif(n.draws, 0, scdf.fun(dl[w[i]])))
-          temp <- temp[is.finite(temp) & temp > 0]
           
-          if (length(temp) == 0) {
-            temp <- inv.scdf(runif(max(n.draws, 100), 0, scdf.fun(dl[w[i]])))
-            temp <- temp[is.finite(temp) & temp > 0]
-          }
+          up <- scdf.fun(dl[w[i]])
           
-          if (length(temp) == 0) {
-            x[w[i]] <- dl[w[i]]
-          } else {
-            x[w[i]] <- exp(mean(log(temp), na.rm = TRUE))
+          if (up > lo) {
+            x[w[i]] <- exp(mean(log(inv.scdf(runif(n.draws, lo, up)))))
           }
         }
       }
       return(as.numeric(x))
     }
     
-    rnames <- rownames(X)
-    if (!is.na(label)) {X[X==label] <- NA}
-    X <- apply(X,2,as.numeric)
-    rownames(X) <- rnames
+    cn <- if (is.null(colnames(X))) paste("no.", seq_len(ncol(X))) else colnames(X)
     
     checkNumZerosCol <- colSums(is.na(X))
     
@@ -129,6 +131,7 @@ multKM <-
         X <- X[, -cases, drop = FALSE]
         dl <- dl[, -cases, drop = FALSE]
         n.knots <- n.knots[-cases]
+        cn <- cn[-cases]
         action <- "deleted"
         
         warning(paste("Column no. ", paste(cases, collapse = ", "),
@@ -206,7 +209,7 @@ multKM <-
       if (any(is.na(X[,part]))) 
       {
         n.knots.part <- n.knots[[part]]
-        est[,part] <- km.imp(X[,part],dl[,part],n.knots.part,n.draws)
+        est[,part] <- km.imp(X[,part],dl[,part],n.knots.part,n.draws,cn[part])
       }
       else {est[,part] <- 0}
     }

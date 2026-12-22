@@ -2,8 +2,8 @@ Package: zCompositions
 Type: Package
 Title: Treatment of Zeros, Left-Censored and Missing Values in
         Compositional Data Sets
-Version: 1.6.2
-Date: 2026-06-20
+Version: 1.6.3
+Date: 2026-12-21
 Authors@R: 
     c(person(given = "Javier",
              family = "Palarea-Albaladejo",
@@ -32,3 +32,6 @@ Author: Javier Palarea-Albaladejo [cre, aut] (ORCID:
     <https://orcid.org/0000-0003-0162-669X>),
   Josep Antoni Martin-Fernandez [aut] (ORCID:
     <https://orcid.org/0000-0003-2366-1592>)
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3

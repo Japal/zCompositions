@@ -2,9 +2,6 @@ multLN <-
   function (X,label=NULL,dl=NULL,rob=FALSE,random=FALSE,z.warning=0.8,z.delete=TRUE)
   {
     
-    
-    if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
-    
     if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
       stop("X must be a data matrix with at least two rows and two columns")
     }
@@ -23,13 +20,15 @@ multLN <-
       if (!any(is.na(X),na.rm=TRUE)) stop(paste("Label",label,"was not found in the data set"))
     }
     if (is.character(dl)) stop("dl must be a numeric vector or matrix")
+    
+    rnames <- rownames(X)
+    if (!is.na(label)) X[X==label] <- NA
+    X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+    if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
+    
     if (is.null(dl)){ 
       
-      if (is.na(label)) {
-        dl <- apply(X, 2, function(x) min(x[!is.na(x)], na.rm = TRUE))
-      } else {
-        dl <- apply(X, 2, function(x) min(x[x != label], na.rm = TRUE))
-      }
+      dl <- apply(X, 2, function(x) min(x, na.rm = TRUE))
       
       warning("No dl vector or matrix provided. The minimum observed values for each column used as detection limits.")
     }
@@ -41,7 +40,7 @@ multLN <-
     }
     
     if (any(dl < 0, na.rm = TRUE) || any(!is.finite(dl), na.rm = TRUE)) {
-      stop("Detection limits in dl must be strictly positive and finite")
+      stop("Detection limits in dl must be non-negative and finite (use 0 where there is no detection limit)")
     }
     
     if (ncol(dl)!=ncol(X)) stop("The number of columns in X and dl do not agree")
@@ -61,10 +60,7 @@ multLN <-
     }
     
     
-    rnames <- rownames(X)
-    if (!is.na(label)) X[X==label] <- NA
-    X <- apply(X,2,as.numeric)
-    rownames(X) <- rnames
+    cn <- if (is.null(colnames(X))) paste("no.", seq_len(ncol(X))) else colnames(X)
     
     checkNumZerosCol <- colSums(is.na(X))
     
@@ -78,6 +74,7 @@ multLN <-
         }      
         X <- X[,-cases, drop = FALSE]      
         dl <- dl[, -cases, drop = FALSE]
+        cn <- cn[-cases]
         action <- "deleted"
         
         warning(paste("Column no. ", paste(cases, collapse = ", "),
@@ -152,47 +149,60 @@ multLN <-
     }
     else est <- dl
     
+    lnFit <- function(x, dl, cname) {
+      
+      xcen <- is.na(x)
+      
+      if (any(dl[xcen] <= 0, na.rm = TRUE) || any(!is.finite(dl[xcen]), na.rm = TRUE)) {
+        stop(paste("Detection limits for censored values must be strictly positive and finite: check dl for column", cname))
+      }
+      
+      x[xcen] <- dl[xcen]
+      
+      if (any(x <= 0, na.rm = TRUE)) {
+        stop("Positive values are required for lognormal censored imputation")
+      }
+      
+      if (sum(!xcen) < 2) {
+        stop(paste("Lognormal censored imputation requires at least two observed values per part, but column", cname,
+                   "has fewer. Remove that column or use multRepl instead"))
+      }
+      
+      if (rob) {
+        fit <- summary(cenros(x, xcen))$coefficients
+        ymean <- fit[1]
+        ysd <- fit[2]
+      } else {
+        fit <- cenmle(x, xcen, dist = "lognormal")@survreg
+        ymean <- unname(fit$coefficients[1])
+        ysd <- fit$scale
+      }
+      
+      if (!is.finite(ymean) || !is.finite(ysd) || ysd <= 0) {
+        stop(paste("Non-finite or non-positive lognormal standard deviation estimated for column", cname,
+                   "(check that it has enough distinct observed values or use multRepl instead)"))
+      }
+      
+      c(ymean, ysd)
+    }
+    
     if (random==FALSE){
       
-      cenGeoMean <- function(x, dl, ...) {
+      cenGeoMean <- function(x, dl, cname) {
         
         xcen <- is.na(x)
         
-        if (any(dl[xcen] <= 0, na.rm = TRUE) || any(!is.finite(dl[xcen]), na.rm = TRUE)) {
-          stop("Detection limits for censored values must be strictly positive and finite")
-        }
-        
-        x[xcen] <- dl[xcen]
-        
-        if (any(x <= 0, na.rm = TRUE)) {
-          stop("Positive values are required for lognormal censored imputation")
-        }
-        
-        if (sum(!xcen) < 2) {
-          stop("Lognormal censored imputation requires at least two observed values per part")
-        }
-        
-        if (rob) {
-          fit <- summary(cenros(x, xcen))$coefficients
-          ymean <- fit[1]
-          ysd <- fit[2]
-        } else {
-          fit <- suppressWarnings(cenmle(log(x), xcen, dist = "gaussian"))
-          ymean <- mean(fit)[1]
-          ysd <- sd(fit)[1]
-        }
-        
-        if (!is.finite(ymean) || !is.finite(ysd) || ysd <= 0) {
-          stop("Non-finite or non-positive lognormal standard deviation encountered")
-        }
+        fit <- lnFit(x, dl, cname)
+        ymean <- fit[1]
+        ysd <- fit[2]
         
         gmeancen <- numeric(length(x))
         
         z <- (log(dl[xcen]) - ymean) / ysd
-        fdl <- dnorm(z)
-        Pdl <- pnorm(z)
+        fdl <- dnorm(z, log = TRUE)
+        Pdl <- pnorm(z, log.p = TRUE)
         
-        ratio <- fdl / pmax(Pdl, 1e-12)
+        ratio <- exp(fdl - Pdl)
         gmeancen[xcen] <- exp(ymean - ysd * ratio)
         
         return(as.numeric(gmeancen))
@@ -202,7 +212,7 @@ multLN <-
       {
         if (any(is.na(X[,part]))) 
         {
-          est[,part] <- cenGeoMean(X[,part],dl[,part],rob)
+          est[,part] <- cenGeoMean(X[,part],dl[,part],cn[part])
         }
         else {est[,part] <- 0}
       }
@@ -244,18 +254,11 @@ multLN <-
       meanln <- rep(0,p); sdln <- rep(0,p)
       
       for (j in 1:p){
-        x <- X[,j]
-        xcen <- ifelse(is.na(X[,j]),TRUE,FALSE)
-        x[is.na(X[,j])] <- dl[is.na(X[,j]),j]
-        
-        if (rob) {ymean <- summary(cenros(x,xcen))$coefficients[1];
-        ysd <- summary(cenros(x,xcen))$coefficients[2]} 
-        else 
-        {ymean <- mean(suppressWarnings(cenmle(log(x),xcen,dist="gaussian")))[1];
-        ysd <- sd(suppressWarnings(cenmle(log(x),xcen,dist="gaussian")))[1]}
-        
-        meanln[j] <- ymean
-        sdln[j] <- ysd
+        if (any(is.na(X[,j]))){
+          fit <- lnFit(X[,j],dl[,j],cn[j])
+          meanln[j] <- fit[1]
+          sdln[j] <- fit[2]
+        }
       }
       
       Y <- X
@@ -264,10 +267,6 @@ multLN <-
         if (any(is.na(X[i,]))){
           z <- which(is.na(X[i,]))
           for (j in 1:length(z)){
-            
-            if (!is.finite(dl[i, z[j]]) || dl[i, z[j]] <= 0) {
-              stop("Detection limits must be strictly positive for random lognormal imputation")
-            }
             
             draw <- rtruncnorm(
               1,

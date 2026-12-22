@@ -1,9 +1,7 @@
 multRepl <-
   function(X,label=NULL,dl=NULL,frac=0.65,imp.missing=FALSE,closure=NULL,z.warning=0.8,z.delete=TRUE,delta=NULL){
     
-    if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
-    
-    if (is.character(X)) stop("X is not a valid data matrix or vector.")
+    if (is.character(X)) stop("X is a character vector or matrix: supply X as a numeric vector, matrix or data frame (data frame columns may contain a character label such as \"<dl\")")
     if (is.null(label)) stop("A value for label must be given")
     if (!is.na(label)){
       if (!any(X == label, na.rm = TRUE)) stop(paste("Label",label,"was not found in the data set"))
@@ -19,21 +17,20 @@ multRepl <-
       stop("imp.missing must be TRUE or FALSE")
     }
     
+    vec <- is.vector(X)
+    nam <- if (vec) names(X) else colnames(X)
+    if (vec) X <- matrix(X, nrow = 1, dimnames = list(NULL, nam))
+    
+    rnames <- rownames(X)
+    if (!is.na(label)) X[X==label] <- NA
+    X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+    if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
+    
     if (imp.missing==FALSE){
       if (is.character(dl)) stop("dl must be a numeric vector or matrix")
       if (is.null(dl)){
         
-        X_for_dl <- if (is.vector(X)) {
-          matrix(X, nrow = 1)
-        } else {
-          X
-        }
-        
-        if (is.na(label)) {
-          dl <- apply(X_for_dl, 2, function(x) min(x[!is.na(x)], na.rm = TRUE))
-        } else {
-          dl <- apply(X_for_dl, 2, function(x) min(x[x != label], na.rm = TRUE))
-        }
+        dl <- apply(X, 2, function(x) min(x[!is.na(x)]))
         
         warning("No dl vector or matrix provided. The minimum observed values for each column used as detection limits.")
       }
@@ -49,11 +46,11 @@ multRepl <-
       }
       
     }
-    if (is.vector(X)){
+    if (vec){
       if (imp.missing==TRUE) stop("Data matrix required: missing values cannot be imputed in single vectors")
-      if (ncol(dl)!=ncol(as.data.frame(matrix(X,ncol=length(X))))) stop("The number of columns in X and dl do not agree")
+      if (ncol(dl)!=ncol(X)) stop("The number of columns in X and dl do not agree")
     }
-    if (!is.vector(X)){
+    if (!vec){
       if (imp.missing==FALSE){
         if (ncol(dl)!=ncol(X)) stop("The number of columns in X and dl do not agree")
         
@@ -87,29 +84,6 @@ multRepl <-
       n_valid <- if(na.rm) sum(!is.na(x)) else length(x)
       exp(sum(log(x), na.rm=na.rm) / n_valid)
     }
-    
-    nam <- NULL
-    
-    if (is.vector(X)) {
-      if (!is.null(names(X))) {
-        nam <- names(X)
-      }
-      X <- as.data.frame(matrix(X, ncol = length(X)))
-    } else {
-      if (!is.null(colnames(X))) {
-        nam <- colnames(X)
-      }
-    }
-    
-    rnames <- rownames(X)
-    
-    if (!is.na(label)) {
-      X[X == label] <- NA
-    }
-    
-    X <- apply(X,2,as.numeric)
-    if (!is.null(rownames(X))) {rownames(X) <- rnames} 
-    if (is.vector(X)) X <- as.data.frame(matrix(X,ncol=length(X)))
     
     if (nrow(X) > 1){
       checkNumZerosCol <- colSums(is.na(X))
@@ -209,6 +183,10 @@ multRepl <-
         stop("closure: The data are already closed to ", c_base[1])
       }
       
+      if (any(c_base > closure + .Machine$double.eps^0.3)) {
+        stop("closure (", closure, ") is smaller than the total of some rows (largest row total ", signif(max(c_base), 6), "): closure must be at least as large as every row total, e.g. closure = 10^6 for ppm or closure = 100 for percentages")
+      }
+      
       c_adj <- rep(closure, nn)
     } else {
       c_adj <- c_base
@@ -246,9 +224,9 @@ multRepl <-
     
     if (length(problem_rows) > 0) {
       if (imp.missing == FALSE) {
-        stop("Estimated replacement values exceed or equal the row total; multiplicative replacement cannot proceed")
+        stop("Estimated replacement values exceed or equal the row total; multiplicative replacement cannot proceed. Consider using closure (e.g. closure = 10^6 for ppm or closure = 100 for percentages) or smaller frac or dl values")
       } else {
-        warning("Some missing-value estimates exceed or equal the row total; unadjusted geometric-mean estimates used for those rows.")
+        warning("Some missing-value estimates exceed or equal the row total; unadjusted geometric-mean estimates used for those rows. Consider using closure (e.g. closure = 10^6 for ppm or closure = 100 for percentages).")
       }
     }
     
@@ -272,8 +250,6 @@ multRepl <-
     if (closed==1){
       X <- (X / rowSums(X)) * c_base[1]
     } 
-    
-    if (any(X < 0, na.rm = TRUE)) warning("multRepl: negative imputed values were generated (please check out help for advice)")
     
     return(as.data.frame(X))
   }

@@ -1,11 +1,13 @@
 multReplus <- function(X, dl = NULL, frac = 0.65, closure = NULL, z.warning = 0.8, z.delete = TRUE, delta = NULL){
   
   
-  if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
-  
   if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
     stop("X must be a data matrix with at least two rows and two columns")
   }
+  
+  rnames <- rownames(X)
+  X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+  if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
   
   if (is.character(dl)) stop("dl must be a numeric vector or matrix")
   
@@ -69,11 +71,6 @@ multReplus <- function(X, dl = NULL, frac = 0.65, closure = NULL, z.warning = 0.
   if (!is.null(colnames(X))) {
     nam <- colnames(X)
   }
-  
-  if (is.vector(X)) X <- as.data.frame(matrix(X,ncol=length(X)))
-  
-  X <- as.data.frame(X)
-  X <- as.data.frame(apply(X, 2, as.numeric))
   
   zero_or_na <- is.na(X) | X == 0
   checkNumZerosCol <- colSums(zero_or_na)
@@ -173,6 +170,9 @@ multReplus <- function(X, dl = NULL, frac = 0.65, closure = NULL, z.warning = 0.
   
   if (!is.null(closure)){
     if (closed == 1) {stop("closure: The data are already closed to ", c_base[1])}
+    if (any(c_base > closure + .Machine$double.eps^0.3)) {
+      stop("closure (", closure, ") is smaller than the total of some rows (largest row total ", signif(max(c_base), 6), "): closure must be at least as large as every row total, e.g. closure = 10^6 for ppm or closure = 100 for percentages")
+    }
     c_adj <- rep(closure, nn)
   } else {
     c_adj <- c_base
@@ -215,7 +215,7 @@ multReplus <- function(X, dl = NULL, frac = 0.65, closure = NULL, z.warning = 0.
   problem_rows <- which(sum_est >= c_adj)
   
   if (length(problem_rows) > 0) {
-    warning("Some missing-value estimates exceed or equal the row total; unadjusted geometric-mean estimates used for those rows.")
+    warning("Some missing-value estimates exceed or equal the row total; unadjusted geometric-mean estimates used for those rows. Consider using closure (e.g. closure = 10^6 for ppm or closure = 100 for percentages).")
   }
   
   adjustment <- 1 - (sum_est / c_adj)
@@ -235,22 +235,30 @@ multReplus <- function(X, dl = NULL, frac = 0.65, closure = NULL, z.warning = 0.
   } 
   
   
-  if (any(X < 0, na.rm = TRUE)) {
-    stop("multRepl: negative imputed values were generated (please check out help for advice)")
-  }
-  
-  
-  
   if (any(X == 0, na.rm = TRUE)) {
-    X <- multRepl(
-      X,
-      label = 0,
-      dl = dl,
-      frac = frac,
-      closure = closure,
-      z.warning = z.warning,
-      z.delete = FALSE
-    )
+    if (is.null(closure)) {
+      X <- multRepl(
+        X,
+        label = 0,
+        dl = dl,
+        frac = frac,
+        closure = closure,
+        z.warning = z.warning,
+        z.delete = FALSE
+      )
+    } else {
+      sc <- closure / (closure + (rowSums(X) - c_base))
+      zeros <- X == 0
+      X[zeros] <- as.matrix(multRepl(
+        X * sc,
+        label = 0,
+        dl = dl * sc,
+        frac = frac,
+        closure = closure,
+        z.warning = z.warning,
+        z.delete = FALSE
+      ) / sc)[zeros]
+    }
   }
   
   

@@ -66,7 +66,7 @@ lrEMplus <- function(X, dl = NULL, rob = FALSE, ini.cov = c("complete.obs", "mul
   
   X <- as.data.frame(X)
   nn <- nrow(X); D <- ncol(X)
-  X <- as.data.frame(apply(X,2,as.numeric))
+  X <- as.data.frame(matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rownames(X), colnames(X))))
   c <- rowSums(X, na.rm=TRUE)
   
   checkNumZerosCol <- colSums(is.na(X) | X == 0, na.rm = TRUE)
@@ -142,13 +142,31 @@ lrEMplus <- function(X, dl = NULL, rob = FALSE, ini.cov = c("complete.obs", "mul
   
   num_na <- sum(is.na(X))
   num_zeros <- sum(X==0, na.rm=TRUE)
+
+  if (num_na == 0 || num_zeros == 0) {
+    warning(paste("After deleting rows/columns (see arguments z.warning and z.delete), only ",
+                  ifelse(num_na == 0, "zeros", "missing values"),
+                  " remain in the data set: they were imputed using lrEM.", sep = ""))
+    if (num_na == 0) {
+      X.new <- lrEM(X, label = 0, dl = dl, ini.cov = ini.cov, rob = rob, frac = frac,
+                    tolerance = tolerance, max.iter = max.iter, rlm.maxit = rlm.maxit,
+                    suppress.print = suppress.print, closure = closure, z.warning = z.warning,
+                    z.delete = FALSE)
+    } else {
+      X.new <- lrEM(X, label = NA, imp.missing = TRUE, ini.cov = ini.cov, rob = rob, frac = frac,
+                    tolerance = tolerance, max.iter = max.iter, rlm.maxit = rlm.maxit,
+                    suppress.print = suppress.print, closure = closure, z.warning = z.warning,
+                    z.delete = FALSE)
+    }
+    return(as.data.frame(X.new))
+  }
   
   if (num_na > num_zeros){
     X.old <- X
     zeros_mask <- X.old == 0 & !is.na(X.old)
     X.old[zeros_mask] <- frac * dl[zeros_mask]
     
-    X.old <- lrEM(X.old, label = NA, imp.missing = TRUE, ini.cov = ini.cov, rob = rob,
+    X.old <- lrEM(X.old, label = NA, imp.missing = TRUE, ini.cov = ini.cov, rob = rob, frac = frac,
                   tolerance = tolerance, max.iter = max.iter, rlm.maxit = rlm.maxit,
                   suppress.print = TRUE, closure = closure, z.warning = z.warning,
                   z.delete = FALSE) # Already handled by lrEMplus
@@ -166,7 +184,7 @@ lrEMplus <- function(X, dl = NULL, rob = FALSE, ini.cov = c("complete.obs", "mul
     gmeans_mat <- matrix(gmeans, nrow=nn, ncol=D, byrow=TRUE)
     X.old[na_mask] <- gmeans_mat[na_mask]
     
-    X.old <- lrEM(X.old, label = 0, dl = dl, ini.cov = ini.cov, rob = rob,
+    X.old <- lrEM(X.old, label = 0, dl = dl, ini.cov = ini.cov, rob = rob, frac = frac,
                   tolerance = tolerance, max.iter = max.iter, rlm.maxit = rlm.maxit,
                   suppress.print = TRUE, closure = closure, z.warning = z.warning,
                   z.delete = FALSE)
@@ -191,11 +209,11 @@ lrEMplus <- function(X, dl = NULL, rob = FALSE, ini.cov = c("complete.obs", "mul
     
     X.old <- as.matrix(X.old)
     X.old[which(X==0)] <- 0
-    X.new <- lrEM(X.old, label = 0, dl = dl, ini.cov =  ini.cov, rob = rob,
+    X.new <- lrEM(X.old, label = 0, dl = dl, ini.cov =  ini.cov, rob = rob, frac = frac,
                   tolerance = tolerance, max.iter = max.iter, rlm.maxit = rlm.maxit, suppress.print = TRUE,
                   closure = closure, z.warning = z.warning, z.delete = FALSE)
     X.new[is.na(X)] <- NA
-    X.new <- lrEM(X.new, label = NA, imp.missing = TRUE, ini.cov =  ini.cov, rob = rob,
+    X.new <- lrEM(X.new, label = NA, imp.missing = TRUE, ini.cov =  ini.cov, rob = rob, frac = frac,
                   tolerance = tolerance, max.iter = max.iter, rlm.maxit = rlm.maxit, suppress.print = TRUE,
                   closure = closure, z.warning = z.warning, z.delete = FALSE)
     

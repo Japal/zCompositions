@@ -2,7 +2,6 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
                  max.iter=50,rlm.maxit=150,imp.missing=FALSE,suppress.print=FALSE,
                  closure=NULL,z.warning=0.8,z.delete=TRUE,delta=NULL){
   
-  if (any(X<0, na.rm=TRUE)) stop("X contains negative values")
   
   if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
     stop("X must be a data matrix with at least two rows and two columns")
@@ -17,15 +16,16 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
     if (any(X==0,na.rm=TRUE)) stop("Zero values not labelled as censored or missing values were found in the data set")
     if (!any(is.na(X),na.rm=TRUE)) stop(paste("Label",label,"was not found in the data set"))
   }
+
+  rnames <- rownames(X)
+  if (!is.na(label)) X[X==label] <- NA
+  X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+  if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
   
   if (imp.missing==FALSE){
     if (is.character(dl)) stop("dl must be a numeric vector or matrix")
     if (is.null(dl)){ 
-      if (is.na(label)) {
-        dl <- apply(X, 2, function(x) min(x[!is.na(x)], na.rm = TRUE))
-      } else {
-        dl <- apply(X, 2, function(x) min(x[x != label], na.rm = TRUE))
-      }
+      dl <- apply(X, 2, function(x) min(x, na.rm = TRUE))
       warning("No dl vector or matrix provided. The minimum observed values for each column used as detection limits.")
     }
     if (is.vector(dl)) dl <- matrix(dl,nrow=1)
@@ -114,7 +114,7 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
     
     reor <- c(1,varobs+1,dep+1)     
     A <- A[reor,reor]              
-    A <- sweep.matrix(A,1:(q+1))             
+    A <- sweep.matrix(A,2:(q+1))
     
     B <- A[1:(q+1),(q+2):(D+1)]       
     CR <- A[(q+2):(D+1),(q+2):(D+1)]       
@@ -170,10 +170,6 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
   nn <- nrow(X); D <- ncol(X)
   if (nn <= D) stop("The lrEM algorithm works on regular data sets (no. rows > no. columns). You can consider lrSVD for wide data sets.")
   
-  if (!is.na(label)) {
-    X[X == label] <- NA
-  }
-  X <- as.data.frame(apply(X,2,as.numeric))
   c <- rowSums(X, na.rm=TRUE)
   
   checkNumZerosCol <- colSums(is.na(X))
@@ -303,33 +299,24 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
         if (length(varmiss) == 0) {next} 
         varobs <- which(!is.na(X_alr[i[1],]))
         if (length(varobs) == 0){
-          alt.in <- TRUE
-          if (imp.missing == FALSE) {
-            temp <- multRepl(
-              X[i, , drop = FALSE],
-              label = NA,
-              dl = dl[i, , drop = FALSE],
-              frac = frac,
-              imp.missing = imp.missing,
-              closure = closure,
-              z.warning = z.warning,
-              z.delete = z.delete
-            )
-          } else {
-            temp <- multRepl(
-              X[i, , drop = FALSE],
-              label = NA,
-              frac = frac,
-              imp.missing = imp.missing,
-              closure = closure,
-              z.warning = z.warning,
-              z.delete = z.delete
-            )
+          if (imp.missing == TRUE) {
+            stop("Missing values cannot be imputed in samples with only one observed component. Please remove these samples (check it out using zPatterns).")
           }
-          Y[i,] <- (log(temp) - log(temp[, pos]))[, -pos, drop = FALSE]
+          alt.in <- TRUE
+          temp <- multRepl(
+            X[i, , drop = FALSE],
+            label = NA,
+            dl = dl[i, , drop = FALSE],
+            frac = frac,
+            imp.missing = imp.missing,
+            closure = closure,
+            z.warning = z.warning,
+            z.delete = z.delete
+          )
+          Y[i,] <- as.matrix((log(temp) - log(temp[, pos]))[, -pos, drop = FALSE])
           if (niters == 1){
             alt.pat <- c(alt.pat,npat)
-            alt.mr <- list(alt.mr,i)
+            alt.mr <- c(alt.mr,list(i))
           }
           break
         }
@@ -341,9 +328,10 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
         if (imp.missing==FALSE){
           for (j in 1:length(varmiss)){
             sigma <- sigmas[varmiss[j]]
-            fdN01 <- dnorm((cpoints[i,varmiss[j]]-Y[i,varmiss[j]])/sigma)
-            fdistN01 <- pnorm((cpoints[i,varmiss[j]]-Y[i,varmiss[j]])/sigma)
-            ratio <- fdN01 / pmax(fdistN01, .Machine$double.eps)
+            fdN01 <- dnorm((cpoints[i,varmiss[j]]-Y[i,varmiss[j]])/sigma, log = TRUE)
+            fdistN01 <- pnorm((cpoints[i,varmiss[j]]-Y[i,varmiss[j]])/sigma, log.p = TRUE)
+            ratio <- exp(fdN01 - fdistN01)
+            ratio[is.nan(ratio)] <- 0
             Y[i, varmiss[j]] <- Y[i, varmiss[j]] - sigma * ratio
           }
         }
@@ -384,6 +372,7 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
     
     miss <- by(X,misspat,function(x) which(is.na(x[1,])))
     obs <- by(X,misspat,function(x) which(!is.na(x[1,])))
+    compl <- rowSums(is.na(X)) == 0
     
     iter_again <- 1
     niters <- 0
@@ -409,10 +398,10 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
                                           frac=frac,closure=closure,z.warning=z.warning,z.delete=z.delete)    
           }
           if (imp.missing==TRUE){
-            stop("Please remove samples with only one observed component (check it out using zPatterns).")
+            stop("Missing values cannot be imputed in samples with only one observed component. Please remove these samples (check it out using zPatterns).")
           }
           alt.pat <- c(alt.pat,npat)
-          alt.mr <- list(alt.mr,which(misspat==npat))
+          alt.mr <- c(alt.mr,list(which(misspat==npat)))
         }
         if (length(obs[[npat]]) > 1) {
           feeder <- X.old[,obs[[npat]]]
@@ -426,15 +415,15 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
             
             if (niters == 1){
               if (ini.cov == "complete.obs"){
-                if (nrow(regbasis[misspat==1,]) > ncol(regbasis[misspat==1,]))
-                  robreg <- rlm(V1 ~ .,data=regbasis[misspat==1,],method="MM",maxit = rlm.maxit)
+                if (sum(compl) > ncol(regbasis))
+                  robreg <- rlm(V1 ~ .,data=regbasis[compl,],method="MM",maxit = rlm.maxit)
                 else
                   stop("ini.cov: singular initial covariance matrix. Probably too few complete rows in data set. Use ini.cov = 'multRepl' instead")
               }
               if (ini.cov == "multRepl"){
-                target <- X.mr[,p]
-                feeder <- X.mr[,obs[[npat]]]
-                regbasis.mr <- as.data.frame(t(apply(cbind(target,feeder),1,ilr)))
+                target.mr <- X.mr[,p]
+                feeder.mr <- X.mr[,obs[[npat]]]
+                regbasis.mr <- as.data.frame(t(apply(cbind(target.mr,feeder.mr),1,ilr)))
                 robreg <- rlm(V1 ~ .,data=regbasis.mr,method="MM",maxit = rlm.maxit)
               }  
             }
@@ -451,9 +440,10 @@ lrEM <- function(X,label=NULL,dl=NULL,rob=FALSE,ini.cov=c("complete.obs","multRe
               }
               
               z <- (phi[, 1] - est[, 1]) / sigma
-              pz <- pnorm(z)
-              dz <- dnorm(z)
-              ratio <- dz / pmax(pz, 1e-12) # Instead of using .Machine$double.eps for increased stability
+              pz <- pnorm(z, log.p = TRUE)
+              dz <- dnorm(z, log = TRUE)
+              ratio <- exp(dz - pz)
+              ratio[is.nan(ratio)] <- 0
               est[, 1] <- est[, 1] - sigma * ratio
             }
             est <- t(apply(est,1,inv.ilr))

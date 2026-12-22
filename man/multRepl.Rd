@@ -25,7 +25,7 @@ Fraction of the detection limit/threshold used for imputation (default = 0.65, e
  \item{imp.missing}{If \code{TRUE} then unobserved values identified by \code{label} are treated as missing data (default = \code{FALSE}).}
   \item{closure}{Closure value used to add a residual part for imputation (see below).}
  \item{z.warning}{Threshold used to identify individual rows or columns including an excess of zeros/unobserved values (to be specify in proportions, default \code{z.warning=0.8}).}
-  \item{z.delete}{Logical value. If set to \code{TRUE}, rows/columns identified by \code{z.warning} are omitted in the imputed data set. Otherwise, the function stops in error when rows/columns are identified by \code{z.warning} (default \code{z.delete=TRUE}).}
+  \item{z.delete}{Logical value. If set to \code{TRUE}, rows/columns identified by \code{z.warning} are omitted in the imputed data set. Otherwise, a warning is issued when rows/columns are identified by \code{z.warning} and they are kept in the imputed data set (default \code{z.delete=TRUE}).}
   \item{delta}{This argument has been deprecated and replaced by \code{frac} (see package's NEWS for details).}
 }
 \details{
@@ -33,7 +33,7 @@ This function imputes left-censored compositional values by a given fraction \co
 
 \emph{Missing data imputation}: missing data can be imputed by setting \code{imp.missing = TRUE}. They are replaced by the estimated column geometric mean from observed values. The non-missing parts in the composition are applied multiplicative adjustment. The argument \code{dl} and \code{frac} are ignored and \code{X} is require to be a data matrix in this case.
 
-Note: negative values can be generated when unobserved components are a large portion of the composition, which is more likely for missing data (e.g in major chemical elements) and non-closed compositions. A workaround is to add a residual filling the gap up to the closure/total when possible. This is done internally when a value for \code{closure} is specified (e.g. \code{closure=10^6} if ppm or \code{closure=100} if percentages). The residual is discarded after imputation.
+Note: when unobserved components are a large portion of the composition, which is more likely for missing data (e.g in major chemical elements) and non-closed compositions, the estimated replacement values in a row can reach or exceed the row total, so that the multiplicative adjustment cannot be applied. In this case, if \code{imp.missing=FALSE} the function stops in error; if \code{imp.missing=TRUE} a warning is issued and the missing values in the affected rows are replaced by the unadjusted column geometric means. A workaround is to add a residual filling the gap up to the closure/total when possible. This is done internally when a value for \code{closure} is specified (e.g. \code{closure=10^6} if ppm or \code{closure=100} if percentages). The closure must be at least as large as every row total of \code{X}, otherwise the function stops in error. The residual is discarded after imputation.
 
 This function produces an imputed data set on the same scale as the input data set. If \code{X} is not closed to a constant sum, then the results are adjusted to provide a compositionally equivalent data set, expressed in the original scale, which leaves the absolute values of the observed components unaltered. Note that this adjustment only applies to data sets and not when a single composition is entered. In this latter case, the composition is treated as a closed vector.
 }
@@ -119,7 +119,8 @@ X_multReplMiss <- multRepl(X,label=NA,imp.missing=TRUE)
 data(LPdata) # (in ppm units)
 # Treating zeros as missing data for illustration purposes only
 LPdata_multReplMiss <- multRepl(LPdata,label=0,imp.missing=TRUE)
-# Negative values generated (see e.g. K and Rb in sample #60)
+# A warning is issued: the estimates reach the row total in samples #60 and #66,
+# where unadjusted geometric means are used instead
 
 # Workaround: use residual part to fill up the gap to 10^6 for imputation
 LPdata_multReplMiss2 <- multRepl(LPdata,label=0,imp.missing=TRUE,closure=10^6)

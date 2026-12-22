@@ -15,27 +15,28 @@ zPatterns <- function(X, label = NULL, plot = TRUE,
     stop("X must be a matrix or data.frame class object")
   }
   
-  cn0 <- colnames(X)
-  
-  X_mat <- as.matrix(X)
-  storage.mode(X_mat) <- "numeric"
-  
-  if (!is.null(cn0)) {
-    colnames(X_mat) <- cn0
-  }
-  
-  if (any(X_mat < 0, na.rm = TRUE)) {
-    stop("X contains negative values")
-  }
   if (is.null(label)) stop("A value for label must be given")
   
   if (!is.na(label)) {
-    if (!any(X_mat == label, na.rm = TRUE)) stop(paste("Label", label, "was not found in the data set"))
-    if (label != 0 && any(X_mat == 0, na.rm = TRUE)) warning("Unidentified zero values were found and will be ignored")
-    if (any(is.na(X_mat))) warning("Unidentified NA values were found in the data set and will be ignored")
+    if (!any(X == label, na.rm = TRUE)) stop(paste("Label", label, "was not found in the data set"))
+    if (label != 0 && any(X == 0, na.rm = TRUE)) warning("Unidentified zero values were found and will be ignored")
+    if (any(is.na(X))) warning("Unidentified NA values were found in the data set and will be ignored")
   } else {
-    if (any(X_mat == 0, na.rm = TRUE)) warning("Unidentified zero values were found in the data set and will be ignored")
-    if (!any(is.na(X_mat))) stop(paste("Label", label, "was not found in the data set"))
+    if (any(X == 0, na.rm = TRUE)) warning("Unidentified zero values were found in the data set and will be ignored")
+    if (!any(is.na(X))) stop(paste("Label", label, "was not found in the data set"))
+  }
+  
+  if (is.na(label)) {
+    miss <- as.matrix(is.na(X))
+  } else {
+    miss <- as.matrix(!is.na(X) & X == label)
+  }
+  
+  rnames <- rownames(X)
+  X[miss] <- NA
+  X_mat <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+  if (any(X_mat < 0, na.rm = TRUE)) {
+    stop("X contains negative values")
   }
   
   if (!is.logical(plot) || length(plot) != 1 || is.na(plot)) {
@@ -96,12 +97,6 @@ zPatterns <- function(X, label = NULL, plot = TRUE,
   }
   
   
-  if (is.na(label)) {
-    miss <- is.na(X_mat)
-  } else {
-    miss <- !is.na(X_mat) & X_mat == label
-  }
-  
   pat_chars <- do.call(paste, c(as.data.frame(miss * 1L), sep = ""))
   pat_table <- table(pat_chars)
   unique_pats <- names(pat_table)
@@ -147,9 +142,6 @@ zPatterns <- function(X, label = NULL, plot = TRUE,
   }
   
   X_NA_ignored <- X_mat
-  if (!is.na(label)) {
-    X_NA_ignored[!is.na(X_mat) & X_mat == label] <- NA
-  }
   X_NA_ignored[!is.na(X_NA_ignored) & X_NA_ignored == 0] <- NA
   
   if (plot) {
@@ -161,6 +153,7 @@ zPatterns <- function(X, label = NULL, plot = TRUE,
     
     zones <- matrix(c(2, 4, 1, 3), ncol = 2, byrow = TRUE)
     layout(zones, widths = c(4/5, 1.5/5), heights = c(2/5, 3.5/5))
+    par(...)
     
     par(mar = c(3, 3, 0.5, 0.5))
     a <- tab_num[nrow(tab_num):1, , drop = FALSE]
@@ -186,7 +179,7 @@ zPatterns <- function(X, label = NULL, plot = TRUE,
         } else {
           apply(chunk, 2, function(x) if (all(is.na(x))) NA else mean(x, na.rm = TRUE))
         }
-      })
+      }, simplify = FALSE)
       
       agg_mat <- do.call(rbind, agg_list)
       if (type.means == "am") agg_mat <- round(agg_mat, round.means)
@@ -203,7 +196,9 @@ zPatterns <- function(X, label = NULL, plot = TRUE,
       labels_vec <- as.vector(agg_mat_rev)
       valid <- !is.na(labels_vec)
       
-      text(x_coords[valid], y_coords[valid], labels = labels_vec[valid], cex = cex.means)
+      if (any(valid)) {
+        text(x_coords[valid], y_coords[valid], labels = labels_vec[valid], cex = cex.means)
+      }
     }
     
     par(mar = c(0, 3.25, 1, 0.75))
@@ -231,7 +226,7 @@ zPatterns <- function(X, label = NULL, plot = TRUE,
   
   tab_char <- matrix(ifelse(tab_num == 1, "+", "-"), nrow = nrow(tab_num), dimnames = dimnames(tab_num))
   tab_print <- data.frame(Patt.ID = pat_ID_levels, tab_char, No.Unobs = rowSums(tab_num == 1), 
-                          Patt.Perc = pat_freq, stringsAsFactors = FALSE)
+                          Patt.Perc = pat_freq, stringsAsFactors = FALSE, check.names = FALSE)
   
   if (!suppress.print) {
     cat("Patterns ('+' means ", cell.labels[1], ", '-' means ", cell.labels[2], ") \n\n", sep = "")

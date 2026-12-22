@@ -3,7 +3,7 @@
 #' @description A nonparametric permutation test to assess the hypothesis of equality of means between subsets of observations according to an externally or internally defined factor variable. If any, zero patterns are considered as default internal grouping factor.
 #'
 #' @param X Compositional data set (\code{\link{matrix}} or \code{\link{data.frame}} class).
-#' @param groups Factor variable indicating the grouping structure. If NULL (default), any zero patterns in the data will be used as internal grouping factor.
+#' @param groups Factor variable indicating the grouping structure. If NULL (default), any zero patterns in the data will be used as internal grouping factor. Levels with no observations are dropped.
 #' 
 #' Note that if a grouping factor is set by the user, then any zeros in the data must be previously dealt with, e.g. by imputation.
 #' @param p Power parameter selected in overall dissimilarity test statistic, either automatically (default = "auto") or manually fixed.
@@ -13,22 +13,22 @@
 #' @param posthoc.lr Logical. If TRUE, performs post-hoc analysis for logratios (default = FALSE).
 #' @param mAdj Adjustment of p-values for multiple post-hoc testing (see \code{\link{p.adjust}}). Default is Benjamini and Hochberg's FDR method (default = "BH").
 #'
-#' @return A list object of class "perLog.output" containing summaries of results:
-#' \item{disOv}{Overall dissimilarity test statistic.}
+#' @return A list object of class "perLog.output" containing summaries of results (its \code{print} method shows the overall test and any post-hoc results):
+#' \item{disOv}{Overall dissimilarity test statistic E.}
 #' \item{pvalOv}{Overall permutation p-value.}
 #' \item{p}{Power parameter used in overall dissimilarity test statistic.}
-#' \item{posthoc.groups}{If `posthoc.g = TRUE` and the main test is significant, results of the post-hoc analysis for pairs of groups.}
-#' \item{posthoc.logratios}{If `posthoc.lr = TRUE` and the main test is significant, results of the post-hoc analysis for pairwise logratios.}
-#' \item{wts}{Welch's t-statistic.}
-#' \item{disEl}{Pairwise logratio elemental dissimilarity.}
-#' \item{rcElBg}{Relative contribution of elemental dissimilarity to between-group dissimilarity.}
-#' \item{rcElOv}{Relative contribution of elemental dissimilarity to overall dissimilarity.}
-#' \item{pvalElAdj}{Adjusted p-value in post-hoc comparison.}
-#' \item{parts0}{If `groups = NULL`, list containing original names of zero parts in the respective zero patterns.}
+#' \item{wts}{Matrix of Welch's t-statistics, with one row per pair of groups and one column per pairwise logratio (NA if the logratio cannot be compared for that pair of groups).}
+#' \item{disEl}{Matrix of pairwise logratio elemental dissimilarities, arranged as \code{wts}.}
+#' \item{disEl_Prm}{List of R matrices, arranged as \code{disEl}, with the elemental dissimilarities obtained for each permutation resample.}
+#' \item{parts0}{If \code{groups = NULL}, list containing original names of zero parts in the respective zero patterns.}
+#' \item{posthoc.groups}{If \code{posthoc.g = TRUE} and the overall test is significant, results of the post-hoc analysis for pairs of groups. A list with element \code{summary}, a matrix (a named vector if there are only two groups) with columns "Bet-Grp diss" (between-group dissimilarity), "\%Ctb overall diss" (relative contribution to the overall dissimilarity, in \%) and "Adj p-value" (adjusted permutation p-value), and, if \code{groups = NULL}, element \code{parts0} as above.}
+#' \item{posthoc.logratios}{If \code{posthoc.lr = TRUE} and the overall test is significant, results of the post-hoc analysis for pairwise logratios, for the pairs of groups that are significantly different (or for the only pair, if there are two groups). A list with elements \code{summary}, \code{significance} and, if \code{groups = NULL}, \code{parts0} as above. \code{summary} is a list with one matrix per pair of groups, with one row per pairwise logratio and columns "wts" (Welch's t-statistic), "Elem diss" (elemental dissimilarity), "\%Ctb bet-grp diss" (relative contribution of the elemental dissimilarity to the between-group dissimilarity of that pair, in \%), "\%Ctb overall diss" (relative contribution to the overall dissimilarity, in \%) and "Adj p-value" (adjusted permutation p-value). \code{significance} is a list with one matrix per pair of groups, with one row and one column per part: the entry for parts i and j is 1 (or -1) if the mean of log(i/j) is significantly larger (or smaller) in the first group of the pair than in the second, 0 if the difference is not significant, and NA if it could not be tested. NULL if no pair of groups is significantly different.}
 #' @details The test relies on the unique pairwise logratios between parts of the given composition. It assesses whether the observed overall dissimilarity is significantly different from that expected under the null hypothesis of equal group means. If so, it can perform post-hoc analyses by pairs of groups and pairwise logratios, evaluating their relative contributions to dissimilarity at group and overall levels. The p-values in post-hoc testing are adjusted for multiple comparisons using the specified method.
 #' In the case of internal grouping defined by zero patterns, strings of binary codes are used to label each pattern in the output, with 0 indicating no zero part and 1 indicating zero part.
 #' 
-#' The power parameter p can be either automatically selected or manually fixed. For automatic selection, a simple conservative strategy is implemented starting with p = 10, as a liberal reference, and then successively setting p = \{2, 3, ..., 9\} until less significant differences are no longer obtained at the overall and group comparison levels.
+#' Permutation p-values are computed as (1 + b)/(R + 1), where b is the number of permutation resamples giving a test statistic greater than or equal to the observed one, so they are never zero. A result is considered significant when its p-value is less than or equal to alpha. Pairs of groups for which no logratio can be compared (e.g. zero patterns with no common non-zero parts, or a group with a single observation) get NA p-values and are excluded from the adjustment for multiple comparisons. If the overall test is not significant, the results are returned with a message and no post-hoc analysis is performed. Likewise, if no pair of groups is significantly different, no post-hoc analysis for pairwise logratios is performed.
+#' 
+#' The power parameter p can be either automatically selected or manually fixed. For automatic selection, p = 10 is first used as a liberal reference, and then p = 2, 3, ..., 9 are tried in turn, stopping at the first value that gives at least as many significant results as p = 10, counting the overall test (if this is not significant, no result is counted) and the comparisons between pairs of groups. If no value does, p = 9 is used. Note that the overall p-value is then computed for a data-driven choice of p, so the test can be slightly liberal relative to the test with p fixed in advance.
 #' @references Štefelová N, Palarea-Albaladejo J, Martín-Fernández JA. A permutation test of differences between externally or internally defined groupings in compositional data sets. Statistical Methods in Medical Research. 2026;0(0). <doi:10.1177/09622802251413737>
 #' @export
 #' @seealso \code{\link{zPatterns}}
@@ -102,8 +102,8 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
       df_calc[bad] <- NA_real_
       
       awts <- abs(wts_calc)
-      qN <- qnorm(pt(awts, df_calc))
-      qN[is.infinite(qN)] <- qnorm(0.9999999999999999)
+      qN <- qnorm(pt(awts, df_calc, lower.tail = FALSE, log.p = TRUE), lower.tail = FALSE, log.p = TRUE)
+      qN[is.infinite(qN)] <- qnorm(.Machine$double.xmin, lower.tail = FALSE)
       qN[!is.finite(qN)] <- NA_real_
       
       qNs <- qnorm(1 - alpha / 2)
@@ -192,28 +192,6 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
     return(disElAll(LRR, groups, alpha = alpha))
   }
   
-  # Custom print helper
-  print_summary <- function(x) {
-    cat("\nOverall dissimilarity:\n\nTest statistic E = ", round(x$disOv, 4), 
-        ", p-value = ", round(x$pvalOv, 4), "\n\n", sep = "")
-    
-    if (!is.null(x$posthoc.groups)) {
-      cat("Post-hoc analysis by pairs of groups:\n\n")
-      print(x$posthoc.groups$summary)
-      if (!is.null(x$posthoc.groups$parts0)) {
-        cat("\nZero patterns and zero parts therein:\n\n")
-        print(x$posthoc.groups$parts0)
-      }
-    }
-    if (!is.null(x$posthoc.logratios)) {
-      cat("\nPost-hoc analysis for pairwise logratios:\n")
-      for (i in seq_along(x$posthoc.logratios$summary)) {
-        cat("\nPair:", names(x$posthoc.logratios$summary)[i], "\n")
-        print(round(x$posthoc.logratios$summary[[i]], 4))
-      }
-    }
-  }
-  
   # Post-hoc groups
   perlogPHg <- function(perlogR, alpha = 0.05, mAdj = "BH") {
     p <- perlogR$p
@@ -225,11 +203,12 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
     } else {
       disBg <- rowSums(disEl^p, na.rm = TRUE)
       rcBgOv <- 100 * disBg / sum(disBg, na.rm = TRUE)
-      disBg_Prm <- t(sapply(perlogR$disEl_Prm, function(x) rowSums(x^p, na.rm = TRUE)))
+      disBg_Prm <- do.call(rbind, lapply(perlogR$disEl_Prm, function(x) rowSums(x^p, na.rm = TRUE)))
       disBg_All <- rbind(disBg, disBg_Prm)
-      pvalBg <- apply(disBg_All, 2, function(x) mean(x[-1] >= x[1]))
+      pvalBg <- apply(disBg_All, 2, function(x) (1 + sum(x[-1] >= x[1])) / length(x))
+      pvalBg[apply(is.na(disEl), 1, all)] <- NA
       pvalBgAdj <- p.adjust(pvalBg, method = mAdj)
-      summary_mat <- cbind("Bet-Grp diss" = round(disBg, 4), "%Ctb overall diss" = round(rcBgOv, 4), "Adj p-value" = round(pvalBgAdj, 4))
+      summary_mat <- cbind("Bet-Grp diss" = disBg, "%Ctb overall diss" = rcBgOv, "Adj p-value" = pvalBgAdj)
     }
     
     res <- list(summary = summary_mat)
@@ -241,6 +220,7 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
   perlogPHlr <- function(perlogR, alpha = 0.05, mAdj = "BH") {
     p <- perlogR$p
     disEl <- perlogR$disEl
+    cnlr <- colnames(disEl)
     pr <- rownames(disEl)
     npr <- nrow(disEl)
     
@@ -249,9 +229,9 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
       disEl_row <- disEl[1, ]
       disEl.p <- disEl_row^p
       rcElBg <- rcElOv <- 100 * disEl.p / perlogR$disOv
-      disEl.p_Prm <- t(sapply(perlogR$disEl_Prm, function(x) x^p))
+      disEl.p_Prm <- do.call(rbind, lapply(perlogR$disEl_Prm, function(x) x[1, ]^p))
       disEl.p_All <- rbind(disEl.p, disEl.p_Prm)
-      pvalEl <- apply(disEl.p_All, 2, function(x) mean(x[-1] >= x[1]))
+      pvalEl <- apply(disEl.p_All, 2, function(x) (1 + sum(x[-1] >= x[1])) / length(x))
       pvalElAdj <- p.adjust(pvalEl, method = mAdj)
       
       summary_list <- list(cbind("wts" = wts, "Elem diss" = disEl_row, "%Ctb bet-grp diss" = rcElBg, 
@@ -259,22 +239,22 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
       names(summary_list) <- pr
     } else {
       perlogPHgR <- perlogPHg(perlogR, alpha = alpha, mAdj = mAdj)
-      iS <- which(perlogPHgR$summary[, 3] < alpha)
+      iS <- which(perlogPHgR$summary[, 3] <= alpha)
       npr <- length(iS)
-      if (npr == 0) stop("No significantly different pair.")
+      if (npr == 0) return(NULL)
       
       pr <- pr[iS]
       wts <- perlogR$wts[iS, , drop = FALSE]
       disEl <- disEl[iS, , drop = FALSE]
       disEl.p <- disEl^p
-      rcElBg <- t(100 * t(disEl.p) / perlogPHgR$summary[iS, 1])
+      rcElBg <- 100 * disEl.p / rowSums(disEl.p, na.rm = TRUE)
       rcElOv <- 100 * disEl.p / perlogR$disOv
       disEl_Prm <- lapply(perlogR$disEl_Prm, function(x) x[iS, , drop = FALSE])
       
       if (npr == 1) {
-        disEl.p_Prm <- t(sapply(disEl_Prm, function(x) x^p))
+        disEl.p_Prm <- do.call(rbind, lapply(disEl_Prm, function(x) x^p))
         disEl.p_All <- rbind(disEl.p, disEl.p_Prm)
-        pvalEl <- apply(disEl.p_All, 2, function(x) mean(x[-1] >= x[1]))
+        pvalEl <- apply(disEl.p_All, 2, function(x) (1 + sum(x[-1] >= x[1])) / length(x))
         pvalElAdj <- p.adjust(pvalEl, method = mAdj)
         summary_list <- list(cbind("wts" = wts[1,], "Elem diss" = disEl[1,], "%Ctb bet-grp diss" = rcElBg[1,], 
                                    "%Ctb overall diss" = rcElOv[1,], "Adj p-value" = pvalElAdj))
@@ -282,8 +262,8 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
       } else {
         disEl.p_Prm <- lapply(disEl_Prm, function(x) x^p)
         disEl.p_All <- c(list(disEl.p), disEl.p_Prm)
-        disEl.p_All <- lapply(1:npr, function(i) t(sapply(disEl.p_All, function(x) x[i, ])))
-        pvalEl <- t(sapply(disEl.p_All, function(y) apply(y, 2, function(x) mean(x[-1] >= x[1]))))
+        disEl.p_All <- lapply(1:npr, function(i) do.call(rbind, lapply(disEl.p_All, function(x) x[i, ])))
+        pvalEl <- do.call(rbind, lapply(disEl.p_All, function(y) apply(y, 2, function(x) (1 + sum(x[-1] >= x[1])) / length(x))))
         rownames(pvalEl) <- pr
         pvalElAdj <- pvalEl
         pvalElAdj[] <- p.adjust(c(pvalEl), method = mAdj)
@@ -294,6 +274,11 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
       }
     }
     
+    summary_list <- lapply(summary_list, function(x) {
+      rownames(x) <- cnlr
+      x
+    })
+    
     significance <- lapply(summary_list, function(x) {
       cnlr <- rownames(x)
       Dd <- length(cnlr)
@@ -301,7 +286,7 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
       cn <- unique(unlist(strsplit(cnlr, "/")))
       mt <- matrix(NA_real_, D, D)
       sgn <- rep(0, Dd)
-      sgn[which(x[, 5] < alpha)] <- 1
+      sgn[which(x[, 5] <= alpha)] <- 1
       sgn <- sign(x[, 1]) * sgn
       mt[lower.tri(mt)] <- -sgn
       mtt <- -t(mt)
@@ -326,8 +311,7 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
   
   cn0 <- colnames(X)
   
-  X <- as.data.frame(X)
-  X <- as.data.frame(apply(X, 2, as.numeric))
+  X <- as.data.frame(matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rownames(X), colnames(X))))
   
   if (!is.null(cn0)) {
     colnames(X) <- cn0
@@ -391,11 +375,17 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
     zrg <- apply(do.call(rbind, strsplit(sort(unique(groups)), split = "")), 2, as.integer)
   }
   
-  groups <- as.factor(groups)
+  groups <- droplevels(as.factor(groups))
   nk <- table(groups)
   
   if (length(nk) < 2) {
-    stop("At least two groups are required")
+    if (is.null(groups0)) {
+      if (!any(X == 0)) {
+        stop("X contains no zeros, so groups = NULL cannot define groups by zero patterns. Set a grouping factor through the groups argument")
+      }
+      stop("All rows of X have the same zero pattern, so groups = NULL cannot define at least two groups. Set a grouping factor through the groups argument (any zeros must then be dealt with first, e.g. by imputation)")
+    }
+    stop("At least two groups are required, but groups has only one level with observations. Set a grouping factor with at least two non-empty levels")
   }
   
   if (is.character(p)) {
@@ -429,7 +419,7 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
   cnlr <- sapply(cmbp, paste, collapse = "/")
   
   X_mat <- as.matrix(X)
-  LR <- log(X_mat[, sapply(cmbp, `[`, 1)] / X_mat[, sapply(cmbp, `[`, 2)])
+  LR <- log(X_mat[, sapply(cmbp, `[`, 1), drop = FALSE] / X_mat[, sapply(cmbp, `[`, 2), drop = FALSE])
   LR[is.infinite(LR)] <- NA
   LR[is.nan(LR)] <- NA
   colnames(LR) <- cnlr
@@ -469,13 +459,13 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
   wts <- disElw$wts
   
   if (all(is.na(disEl))) {
-    stop("No valid pairwise logratio dissimilarities could be computed")
+    stop("No valid pairwise logratio dissimilarities could be computed. Check that at least two groups have two or more observations each and, for zero patterns, that some parts are non-zero in both groups of a pair")
   }
   
   if (p != "auto") {
     disOv <- sum(disEl^p, na.rm = TRUE)
     disOv_Prm <- sapply(disEl_Prm, function(x) sum(x^p, na.rm = TRUE))
-    pvalOv <- mean(disOv_Prm >= disOv)
+    pvalOv <- (1 + sum(disOv_Prm >= disOv)) / (R + 1)
   } else {
     pp <- c(10, 2:9)
     nsig10 <- Inf
@@ -485,16 +475,17 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
       p_val <- pp[ppi]
       disOv <- sum(disEl^p_val, na.rm = TRUE)
       disOv_Prm <- sapply(disEl_Prm, function(x) sum(x^p_val, na.rm = TRUE))
-      pvalOv <- mean(disOv_Prm >= disOv)
+      pvalOv <- (1 + sum(disOv_Prm >= disOv)) / (R + 1)
       
       if (pvalOv > alpha) {
         nsig <- 0
       } else {
         disBg <- rowSums(disEl^p_val, na.rm = TRUE)
-        disBg_Prm <- t(sapply(disEl_Prm, function(x) rowSums(x^p_val, na.rm = TRUE)))
+        disBg_Prm <- do.call(rbind, lapply(disEl_Prm, function(x) rowSums(x^p_val, na.rm = TRUE)))
         disBg_All <- rbind(disBg, disBg_Prm)
-        pvalBg <- apply(disBg_All, 2, function(x) mean(x[-1] >= x[1]))
-        nsig <- 1 + sum(p.adjust(pvalBg, method = mAdj) < alpha)
+        pvalBg <- apply(disBg_All, 2, function(x) (1 + sum(x[-1] >= x[1])) / length(x))
+        pvalBg[apply(is.na(disEl), 1, all)] <- NA
+        nsig <- 1 + sum(p.adjust(pvalBg, method = mAdj) <= alpha, na.rm = TRUE)
       }
       
       if (ppi == 1) nsig10 <- nsig else nsigp <- nsig
@@ -508,16 +499,51 @@ perLog <- function(X, groups = NULL, p = "auto", alpha = 0.05, R = 1000,
   
   # Post-hoc & output
   
-  if (res$pvalOv < alpha) {
+  if (res$pvalOv <= alpha) {
     if (posthoc.g) res$posthoc.groups <- perlogPHg(res, alpha = alpha, mAdj = mAdj)
     if (posthoc.lr) res$posthoc.logratios <- perlogPHlr(res, alpha = alpha, mAdj = mAdj)
-  } else {
-    print_summary(res)
-    stop(paste("No overall difference between groups concluded at significance level alpha =", alpha))
   }
   
   class(res) <- "perLog.output"
   
-  print_summary(res)
+  print(res)
+  
+  if (res$pvalOv > alpha) {
+    message("No significant overall difference between groups at significance level alpha = ", alpha,
+            if (posthoc.g || posthoc.lr) ", so no post-hoc analysis was performed (post-hoc analyses are only run when the overall test is significant)")
+  } else if (posthoc.lr && is.null(res$posthoc.logratios)) {
+    message("No pair of groups is significantly different at significance level alpha = ", alpha,
+            " after p-value adjustment (mAdj = \"", mAdj, "\"), so no post-hoc analysis for pairwise logratios was performed. ",
+            "Use posthoc.g = TRUE to see the adjusted p-values by pairs of groups")
+  }
+  
   return(invisible(res))
+}
+
+#' @rdname perLog
+#' @param x An object of class "perLog.output", as returned by \code{perLog}.
+#' @param ... Further arguments passed to or from other methods (not used).
+#' @method print perLog.output
+#' @export
+print.perLog.output <- function(x, ...) {
+  cat("\nOverall dissimilarity:\n\nTest statistic E = ", round(x$disOv, 4), 
+      ", p-value = ", round(x$pvalOv, 4), "\n", sep = "")
+  cat("(power parameter p = ", x$p, ", R = ", length(x$disEl_Prm), " permutation resamples)\n\n", sep = "")
+  
+  if (!is.null(x$posthoc.groups)) {
+    cat("Post-hoc analysis by pairs of groups:\n\n")
+    print(round(x$posthoc.groups$summary, 4))
+    if (!is.null(x$posthoc.groups$parts0)) {
+      cat("\nZero patterns and zero parts therein:\n\n")
+      print(x$posthoc.groups$parts0)
+    }
+  }
+  if (!is.null(x$posthoc.logratios)) {
+    cat("\nPost-hoc analysis for pairwise logratios:\n")
+    for (i in seq_along(x$posthoc.logratios$summary)) {
+      cat("\nPair:", names(x$posthoc.logratios$summary)[i], "\n")
+      print(round(x$posthoc.logratios$summary[[i]], 4))
+    }
+  }
+  invisible(x)
 }

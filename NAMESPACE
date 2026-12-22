@@ -11,3 +11,4 @@ importFrom("stats", "approxfun", "cov", "dnorm", "pnorm", "rWishart",
 importFrom("methods", "is")
 importFrom("utils", "combn")
 exportPattern("^[[:alpha:]]+")
+S3method(print, perLog.output)

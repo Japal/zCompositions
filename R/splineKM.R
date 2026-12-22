@@ -7,16 +7,6 @@ splineKM <- function(x, label = NULL, dl = NULL, n.knots = NULL,
     stop("x must be a numeric vector")
   }
   
-  if (is.character(x)) {
-    stop("x must be a numeric vector")
-  }
-  
-  x <- as.numeric(x)
-  
-  if (any(x < 0, na.rm = TRUE)) {
-    stop("x contains negative values")
-  }
-  
   if (is.null(label)) {
     stop("A value for label must be given")
   }
@@ -59,9 +49,15 @@ splineKM <- function(x, label = NULL, dl = NULL, n.knots = NULL,
     }
   }
   
-  if (!is.null(n.knots)) {
+  x <- as.numeric(x)
+  
+  if (any(x < 0, na.rm = TRUE)) {
+    stop("x contains negative values")
+  }
+  
+  if (!is.null(n.knots) && !is.function(n.knots)) {
     if (!is.numeric(n.knots) || length(n.knots) != 1 || is.na(n.knots) || n.knots < 1) {
-      stop("n.knots must be a single positive numeric value")
+      stop("n.knots must be a single positive integer or a function (see smooth.spline)")
     }
   }
   
@@ -88,8 +84,8 @@ splineKM <- function(x, label = NULL, dl = NULL, n.knots = NULL,
   x.km <- rev(km.ecdf@survfit$time)
   y.km <- rev(km.ecdf@survfit$surv)
   
-  if (length(unique(x.km)) < 2 || length(unique(y.km)) < 2) {
-    stop("Kaplan-Meier curve has too few unique points for spline smoothing")
+  if (length(unique(x.km)) < 4 || length(unique(y.km)) < 2) {
+    stop("The Kaplan-Meier curve has too few distinct points to fit a smoothing spline (at least four are needed). Use multLN or multRepl to impute these data instead")
   }
   
   if (is.null(n.knots)) {

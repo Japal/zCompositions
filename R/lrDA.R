@@ -3,7 +3,6 @@ lrDA <-
            imp.missing=FALSE,n.iters=1000,m=1,store.mi=FALSE,closure=NULL,z.warning=0.8,
            z.delete=TRUE,delta=NULL){
     
-    if (any(X<0, na.rm=TRUE)) stop("X contains negative values")
     
     if (is.null(dim(X)) || nrow(X) < 2 || ncol(X) < 2) {
       stop("X must be a data matrix with at least two rows and two columns")
@@ -18,15 +17,16 @@ lrDA <-
       if (any(X==0,na.rm=TRUE)) stop("Zero values not labelled as censored or missing values were found in the data set")
       if (!any(is.na(X),na.rm=TRUE)) stop(paste("Label",label,"was not found in the data set"))
     }
+
+    rnames <- rownames(X)
+    if (!is.na(label)) X[X==label] <- NA
+    X <- matrix(unlist(lapply(seq_len(ncol(X)), function(j) {x <- X[, j, drop = TRUE]; if (is.factor(x)) x <- as.character(x); as.numeric(x)})), nrow = nrow(X), dimnames = list(rnames, colnames(X)))
+    if (any(X < 0, na.rm = TRUE)) stop("X contains negative values")
     
     if (imp.missing==FALSE){
       if (is.character(dl)) stop("dl must be a numeric vector or matrix")
       if (is.null(dl)){ # If dl not given use min per column
-        if (is.na(label)) {
-          dl <- apply(X, 2, function(x) min(x[!is.na(x)], na.rm = TRUE))
-        } else {
-          dl <- apply(X, 2, function(x) min(x[x != label], na.rm = TRUE))
-        }
+        dl <- apply(X, 2, function(x) min(x, na.rm = TRUE))
         warning("No dl vector or matrix provided. The minimum observed values for each column used as detection limits.")
       }
       if (is.vector(dl)) dl <- matrix(dl,nrow=1)
@@ -112,7 +112,7 @@ lrDA <-
       
       reor <- c(1,varobs+1,dep+1)     
       A <- A[reor,reor]              
-      A <- sweep.matrix(A,1:(q+1))             
+      A <- sweep.matrix(A,2:(q+1))
       
       B <- A[1:(q+1),(q+2):(p+1)]       
       CR <- A[(q+2):(p+1),(q+2):(p+1)]       
@@ -179,10 +179,7 @@ lrDA <-
     if (nn <= p) stop("The lrDA algorithm works on regular data sets (no. rows > no. columns). You can consider lrSVD for wide data sets.")
     
     rnames <- rownames(X)
-    if (!is.na(label)) {
-      X[X == label] <- NA
-    }
-    X <- apply(X,2,as.numeric)
+    X <- as.matrix(X)
     rownames(X) <- rnames
     
     checkNumZerosCol <- apply(X, 2, function(x) sum(is.na(x)))
@@ -311,6 +308,7 @@ lrDA <-
       
       Y <- X_alr                              
       runs <- runs + 1
+      if (imp.missing==FALSE) Cinv <- solve(C)
       
       # I-step
       
@@ -320,54 +318,42 @@ lrDA <-
         if (length(varmiss) == 0) {next} # Skip first pattern if all obs
         varobs <- which(!is.na(X_alr[i[1],]))
         if (length(varobs) == 0){
-          alt.in <- TRUE
-          if (imp.missing == FALSE) {
-            temp <- multRepl(
-              X[i, , drop = FALSE],
-              label = NA,
-              dl = dl[i, , drop = FALSE],
-              frac = frac,
-              imp.missing = imp.missing,
-              closure = closure,
-              z.warning = z.warning,
-              z.delete = z.delete
-            )
-          } else {
-            temp <- multRepl(
-              X[i, , drop = FALSE],
-              label = NA,
-              frac = frac,
-              imp.missing = imp.missing,
-              closure = closure,
-              z.warning = z.warning,
-              z.delete = z.delete
-            )
+          if (imp.missing == TRUE) {
+            stop("Missing values cannot be imputed in samples with only one observed component. Please remove these samples (check it out using zPatterns).")
           }
+          alt.in <- TRUE
+          temp <- multRepl(
+            X[i, , drop = FALSE],
+            label = NA,
+            dl = dl[i, , drop = FALSE],
+            frac = frac,
+            imp.missing = imp.missing,
+            closure = closure,
+            z.warning = z.warning,
+            z.delete = z.delete
+          )
           Y[i,] <- t(apply(temp,1,function(x) log(x)-log(x[pos])))[,-pos, drop = FALSE]
           if (runs == 1){
             alt.pat <- c(alt.pat,npat)
-            alt.mr <- list(alt.mr,i)
+            alt.mr <- c(alt.mr,list(i))
           }
           break
         }
-        sigmas <- matrix(0,ncol=p)
         B <- matrix(lm.sweep(M,C,varobs)[[1]],ncol=length(varmiss))
         CR <- lm.sweep(M,C,varobs)[[2]]
         Y[i,varmiss] <- matrix(1,nrow=length(i))%*%B[1,] + X_alr[i, varobs, drop=FALSE]%*%B[2:(length(varobs)+1),]
-        sigmas[varmiss] <- sqrt(diag(as.matrix(CR)))
         if (imp.missing==FALSE){
-          for (j in 1:length(varmiss)){                                
-            sigma <- sigmas[varmiss[j]]
-            Y[i,varmiss[j]] <- rtruncnorm(length(i),-Inf,cpoints[i,varmiss[j]],Y[i,varmiss[j]],sigma)
+          if (runs > 1) Y[i,varmiss] <- Y.old[i,varmiss]
+          for (j in varmiss){
+            mu <- M[j] - drop((Y[i,-j,drop=FALSE] - matrix(M[-j],nrow=length(i),ncol=p-1,byrow=TRUE))%*%Cinv[-j,j])/Cinv[j,j]
+            Y[i,j] <- rtruncnorm(length(i),-Inf,cpoints[i,j],mu,sqrt(1/Cinv[j,j]))
           }
         }
         if (imp.missing==TRUE){
-          for (j in 1:length(varmiss)){                                
-            sigma <- sigmas[varmiss[j]]
-            Y[i,varmiss[j]] <- rnorm(length(i),Y[i,varmiss[j]],sigma)
-          }
+          Y[i,varmiss] <- Y[i,varmiss] + matrix(mvrnorm(length(i),rep(0,length(varmiss)),as.matrix(CR)),nrow=length(i))
         }
       }
+      Y.old <- Y
       
       if (((t + 1) %in% ((1:m) * n.iters)) && (m > 1)){
         k <- k + 1
@@ -380,7 +366,7 @@ lrDA <-
       # P-step
       
       C <- tryCatch(
-        riwish(nn - 1, nn * cov(Y)),
+        riwish(nn - 1, (nn - 1) * cov(Y)),
         error = function(e) {
           stop("The covariance matrix became singular or non-positive definite during the P-step.")
         }
