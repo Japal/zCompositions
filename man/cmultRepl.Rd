@@ -35,12 +35,12 @@ For a vector of counts, factor applied to the quotient 1 over the number of tria
 Logical vector setting whether imputed proportions falling above the lowest estimated probability for a multinomial part must be adjusted or not (default \code{adjust=TRUE}).
 }
   \item{t}{
-If \code{method="user"}, user-specified \emph{t} hyper-parameter of the Dirichlet prior distribution for each count vector (row) in \code{X}. It must be a matrix of the same dimensions as \code{X}.
+If \code{method="user"}, user-specified \emph{t} hyper-parameter of the Dirichlet prior distribution for each count vector (row) in \code{X}. It must be a matrix of the same dimensions as \code{X}. If rows or columns of \code{X} are omitted (see \code{z.delete}), the same rows or columns are omitted from \code{t} (and from \code{s}), and after omitting columns the rows of \code{t} are re-closed to sum to 1.
 }
   \item{s}{If \code{method="user"}, user-specified \emph{s} hyper-parameter of the Dirichlet prior distribution for each count vector (row) in \code{X}. It must be a vector of length equal to the number of rows of \code{X}.
 }
  \item{z.warning}{Threshold used to identify individual rows or columns including an excess of zeros/unobserved values (to be specify in proportions, default \code{z.warning=0.8}).}
-  \item{z.delete}{Logical value. If set to \code{TRUE}, rows/columns identified by \code{z.warning} are omitted in the imputed data set. Otherwise, the function stops in error when rows/columns are identified by \code{z.warning} (default \code{z.delete=TRUE}).}
+  \item{z.delete}{Logical value. If set to \code{TRUE}, rows/columns identified by \code{z.warning} are omitted in the imputed data set. Otherwise, a warning is issued when rows/columns are identified by \code{z.warning} and they are kept in the imputed data set (default \code{z.delete=TRUE}).}
   \item{suppress.print}{
 Suppress printed feedback (\code{suppress.print=FALSE}, default).
 }
@@ -55,7 +55,7 @@ On the other hand, \code{method="CZM"} uses multiplicative simple replacement (\
 \value{
 By default (\code{output="prop"}) the function returns an imputed data set (\code{\link{data.frame}} class) in proportions (estimated probabilities). Alternatively, these proportions are re-scaled to produce a compositionally-equivalent matrix of \emph{pseudo}-counts (\code{output="p-counts"}) which preserves the ratios between parts.
 
-When \code{adjust=TRUE} and \code{verbose=TRUE}, the number of times, if any, an imputed proportion was adjusted to fall below the minimum estimated multinomial probability is printed.
+When \code{adjust=TRUE} and \code{suppress.print=FALSE} (default), the number of times, if any, an imputed proportion was adjusted to fall below the minimum estimated multinomial probability is reported as a message.
 }
 \references{
 Martin-Fernandez, J.A., Hron, K., Templ, M., Filzmoser, P., Palarea-Albaladejo, J. Bayesian-multiplicative treatment of count zeros in compositional data sets. Statistical Modelling 2015; 15: 134-158.

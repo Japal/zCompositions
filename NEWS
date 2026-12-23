@@ -1,7 +1,30 @@
 RELEASE HISTORY OF THE "zCompositions" PACKAGE
 ==============================================
 
-CHANGES IN zCompositions VERSION 1.6.0 [2025-07]:
+CHANGES IN zCompositions VERSION 1.7 [2026-12]:
+----------------------------------------------------
+
+MODIFICATIONS
+
+* General code refinements and bug fixes.
+* lrSVD, lrSVDplus: performance improvements, including the SQUAREM method (Varadhan and Roland, 2008) for faster convergence; default convergence tolerance changed from 1e-04 to 1e-10.
+* perLog: permutation p-values computed as (1 + b)/(R + 1), where b is the number of permutation resamples giving a test statistic greater than or equal to the observed one.
+* Character labels (e.g. label = "<dl") now work as documented, and row names are kept in the output.
+* Documentation updates.
+* Unit tests added (testthat).
+
+CHANGES IN zCompositions VERSION 1.6.2 [2026-06]:
+----------------------------------------------------
+
+* Bug fixes and code optimisation.
+* multLN, multKM, splineKM dependency on NADA restored
+
+CHANGES IN zCompositions VERSION 1.6.1 [2026-04]:
+----------------------------------------------------
+
+* Bug fixes and code optimisation.
+
+CHANGES IN zCompositions VERSION 1.6.0 [2026-01]:
 ----------------------------------------------------
 
 NEW FEATURES

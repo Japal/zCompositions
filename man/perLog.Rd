@@ -2,30 +2,67 @@
 % Please edit documentation in R/perLog.R
 \name{perLog}
 \alias{perLog}
+\alias{print.perLog.output}
 \title{Test of differences in group means for compositional data}
 \usage{
-perLog(X, groups = NULL, p = 10, alpha = 0.05, R = 1000)
+perLog(
+  X,
+  groups = NULL,
+  p = "auto",
+  alpha = 0.05,
+  R = 1000,
+  posthoc.g = FALSE,
+  posthoc.lr = FALSE,
+  mAdj = "BH"
+)
+
+\method{print}{perLog.output}(x, ...)
 }
 \arguments{
 \item{X}{Compositional data set (\code{\link{matrix}} or \code{\link{data.frame}} class).}
 
-\item{groups}{Factor variable indicating the grouping structure. If NULL (default), any zero patterns in the data will be used as internal grouping factor.
+\item{groups}{Factor variable indicating the grouping structure. If NULL (default), any zero patterns in the data will be used as internal grouping factor. Levels with no observations are dropped.
 
 Note that if a grouping factor is set by the user, then any zeros in the data must be previously dealt with, e.g. by imputation.}
 
-\item{p}{Power parameter used in overall dissimilarity test statistic. (default = 10).}
+\item{p}{Power parameter selected in overall dissimilarity test statistic, either automatically (default = "auto") or manually fixed.}
 
-\item{alpha}{Statistical significance level (default = 0.05).}
+\item{alpha}{Significance level parameter (default = 0.05).}
 
 \item{R}{Number of permutation resamples (default = 1000).}
+
+\item{posthoc.g}{Logical. If TRUE, performs post-hoc analysis for pairs of groups (default = FALSE).}
+
+\item{posthoc.lr}{Logical. If TRUE, performs post-hoc analysis for logratios (default = FALSE).}
+
+\item{mAdj}{Adjustment of p-values for multiple post-hoc testing (see \code{\link{p.adjust}}). Default is Benjamini and Hochberg's FDR method (default = "BH").}
+
+\item{x}{An object of class "perLog.output", as returned by \code{perLog}.}
+
+\item{...}{Further arguments passed to or from other methods (not used).}
 }
 \value{
-A list object of class "printres" containing:
-\item{disOv}{Overall dissimilarity measure (E).}
+A list object of class "perLog.output" containing summaries of results (its \code{print} method shows the overall test and any post-hoc results):
+\item{disOv}{Overall dissimilarity test statistic E.}
 \item{pvalOv}{Overall permutation p-value.}
+\item{p}{Power parameter used in overall dissimilarity test statistic.}
+\item{wts}{Matrix of Welch's t-statistics, with one row per pair of groups and one column per pairwise logratio (NA if the logratio cannot be compared for that pair of groups).}
+\item{disEl}{Matrix of pairwise logratio elemental dissimilarities, arranged as \code{wts}.}
+\item{disEl_Prm}{List of R matrices, arranged as \code{disEl}, with the elemental dissimilarities obtained for each permutation resample.}
+\item{parts0}{If \code{groups = NULL}, list containing original names of zero parts in the respective zero patterns.}
+\item{posthoc.groups}{If \code{posthoc.g = TRUE} and the overall test is significant, results of the post-hoc analysis for pairs of groups. A list with element \code{summary}, a matrix (a named vector if there are only two groups) with columns "Bet-Grp diss" (between-group dissimilarity), "\%Ctb overall diss" (relative contribution to the overall dissimilarity, in \%) and "Adj p-value" (adjusted permutation p-value), and, if \code{groups = NULL}, element \code{parts0} as above.}
+\item{posthoc.logratios}{If \code{posthoc.lr = TRUE} and the overall test is significant, results of the post-hoc analysis for pairwise logratios, for the pairs of groups that are significantly different (or for the only pair, if there are two groups). A list with elements \code{summary}, \code{significance} and, if \code{groups = NULL}, \code{parts0} as above. \code{summary} is a list with one matrix per pair of groups, with one row per pairwise logratio and columns "wts" (Welch's t-statistic), "Elem diss" (elemental dissimilarity), "\%Ctb bet-grp diss" (relative contribution of the elemental dissimilarity to the between-group dissimilarity of that pair, in \%), "\%Ctb overall diss" (relative contribution to the overall dissimilarity, in \%) and "Adj p-value" (adjusted permutation p-value). \code{significance} is a list with one matrix per pair of groups, with one row and one column per part: the entry for parts i and j is 1 (or -1) if the mean of log(i/j) is significantly larger (or smaller) in the first group of the pair than in the second, 0 if the difference is not significant, and NA if it could not be tested. NULL if no pair of groups is significantly different.}
 }
 \description{
-A nonparametric permutation test based on pairwise logratios to assess the null hypothesis of equality of means/locations between subsets of compositions according to an externally or internally defined factor. If any, zero patterns are considered as default internal grouping factor.
+A nonparametric permutation test to assess the hypothesis of equality of means between subsets of observations according to an externally or internally defined factor variable. If any, zero patterns are considered as default internal grouping factor.
+}
+\details{
+The test relies on the unique pairwise logratios between parts of the given composition. It assesses whether the observed overall dissimilarity is significantly different from that expected under the null hypothesis of equal group means. If so, it can perform post-hoc analyses by pairs of groups and pairwise logratios, evaluating their relative contributions to dissimilarity at group and overall levels. The p-values in post-hoc testing are adjusted for multiple comparisons using the specified method.
+In the case of internal grouping defined by zero patterns, strings of binary codes are used to label each pattern in the output, with 0 indicating no zero part and 1 indicating zero part.
+
+Permutation p-values are computed as (1 + b)/(R + 1), where b is the number of permutation resamples giving a test statistic greater than or equal to the observed one, so they are never zero. A result is considered significant when its p-value is less than or equal to alpha. Pairs of groups for which no logratio can be compared (e.g. zero patterns with no common non-zero parts, or a group with a single observation) get NA p-values and are excluded from the adjustment for multiple comparisons. If the overall test is not significant, the results are returned with a message and no post-hoc analysis is performed. Likewise, if no pair of groups is significantly different, no post-hoc analysis for pairwise logratios is performed.
+
+The power parameter p can be either automatically selected or manually fixed. For automatic selection, p = 10 is first used as a liberal reference, and then p = 2, 3, ..., 9 are tried in turn, stopping at the first value that gives at least as many significant results as p = 10, counting the overall test (if this is not significant, no result is counted) and the comparisons between pairs of groups. If no value does, p = 9 is used. Note that the overall p-value is then computed for a data-driven choice of p, so the test can be slightly liberal relative to the test with p fixed in advance.
 }
 \examples{
 # Load the Water data set 
@@ -33,11 +70,12 @@ data(Water)
 # Visualise zero patterns and select the first three for illustration
 tmp <- zPatterns(Water, label = 0)
 Water2 <- Water[tmp \%in\% c(1,2,3),]
-# Perform the perLog test on the selected data set
+# Test overall differences by zero pattern on the selected data set
+zPatterns(Water2, label = 0)
 perLog(Water2)
 }
 \references{
-Aitchison, J. (1986). The Statistical Analysis of Compositional Data. Chapman and Hall, London.
+Štefelová N, Palarea-Albaladejo J, Martín-Fernández JA. A permutation test of differences between externally or internally defined groupings in compositional data sets. Statistical Methods in Medical Research. 2026;0(0). <doi:10.1177/09622802251413737>
 }
 \seealso{
 \code{\link{zPatterns}}

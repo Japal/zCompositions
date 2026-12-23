@@ -39,14 +39,14 @@ Data set (\code{\link{matrix}} or \code{\link{data.frame}} class).}
   \item{grid.lty}{Style of the grid lines (default \code{"dotted"}, see \code{lty} in \code{\link{par}}).}
   \item{legend}{Logical value indicating if a legend must be included (default \code{legend=TRUE}).}
   \item{suppress.print}{Suppress printed feedback (default \code{suppress.print=FALSE}).}
-  \item{...}{Other graphical parameters.}
+  \item{...}{Other graphical parameters passed to \code{\link{par}} and applied to the whole graphical summary (e.g. \code{family} or \code{col.axis}). Layout and margin settings are set by the function and cannot be changed.}
 }
 \value{
 Vector (factor type) of pattern IDs corresponding to each row of \code{X}.
 
 By default, a summary table is printed showing patterns in the data according to \code{label} and some summary statistics: number of zero/missing components by pattern (No.Unobs), pattern frequency in percentage, percentage zero/missing values by component (column) and overall percentage of zero/missing values in the data set. The symbols + and - indicate, respectively, zero/missing and observed components within each pattern. A graphical version of the summary table is returned including barplots on the margins displaying percentage zero/missing and compositional geometric means by pattern (if \code{show.means=TRUE}; expressed in percentage scale). Common arithmetic means can be also shown for the case of ordinary data (\code{type.means="am"}), however this is not recommended for compositional data.
 
-The patterns are assigned ID number and by default arranged in the table in the same order as they are found in the data set. The argument \code{bar.ordered} can be used to re-arrange the display according to frequencies of patterns, of unobserved values by component or both.
+The patterns are assigned ID numbers in ascending order of their binary codes, where each component is coded as 1 if it is identified by \code{label} and 0 otherwise and the codes are read along the columns of \code{X} from left to right. For example, the pattern of complete rows, if any, gets ID 1. By default, the patterns are arranged in the table in the order of their IDs. The argument \code{bar.ordered} can be used to re-arrange the display according to frequencies of patterns, of unobserved values by component or both.
 
 A warning message is shown if zeros or NA values not identified by \code{label} are present in the data set. These will be ignored for the graphical display and numerical summaries of patterns, which will be only based on \code{label}.
 

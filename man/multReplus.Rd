@@ -26,14 +26,14 @@ Fraction of the detection limit/threshold used for imputation (default = 0.65, e
 }
   \item{closure}{Closure value used to add a residual part for imputation (see below).}
  \item{z.warning}{Threshold used to identify individual rows or columns including an excess of zeros/unobserved values (to be specify in proportions, default \code{z.warning=0.8}).}
-  \item{z.delete}{Logical value. If set to \code{TRUE}, rows/columns identified by \code{z.warning} are omitted in the imputed data set. Otherwise, the function stops in error when rows/columns are identified by \code{z.warning} (default \code{z.delete=TRUE}).}
+  \item{z.delete}{Logical value. If set to \code{TRUE}, rows/columns identified by \code{z.warning} are omitted in the imputed data set. Otherwise, a warning is issued when rows/columns are identified by \code{z.warning} and they are kept in the imputed data set (default \code{z.delete=TRUE}).}
   \item{delta}{This argument has been deprecated and replaced by \code{frac} (see package's NEWS for details).}
 }
 
 \details{
 The procedure firstly replaces missing data using the estimated geometric mean based on the observed values and then zeros using \code{frac*dl}. The observed components are applied a multiplicative adjustment to preserve the multivariate compositional properties of the samples.
 
-Note: negative values can be generated when unobserved components are a large portion of the composition, which is more likely for missing data (e.g in major chemical elements) and non-closed compositions. A workaround is to add a residual filling the gap up to the closure/total when possible. This is done internally when a value for \code{closure} is specified (e.g. \code{closure=10^6} if ppm or \code{closure=100} if percentages). The residual is discarded after imputation.
+Note: when unobserved components are a large portion of the composition, which is more likely for missing data (e.g in major chemical elements) and non-closed compositions, the estimated replacement values in a row can reach or exceed the row total, so that the multiplicative adjustment cannot be applied. In this case, for missing data a warning is issued and the missing values in the affected rows are replaced by the unadjusted column geometric means, whereas for zeros the function stops in error. A workaround is to add a residual filling the gap up to the closure/total when possible. This is done internally when a value for \code{closure} is specified (e.g. \code{closure=10^6} if ppm or \code{closure=100} if percentages). The closure must be at least as large as every row total of \code{X}, otherwise the function stops in error. The residual is kept for the replacement of both missing data and zeros, and it is discarded after imputation.
 
 See \code{?multRepl} for more details.
 
@@ -88,10 +88,9 @@ dl <- c(2,1,0,0,2,0,6,1,0.6,1,1,0,0,632,10) # limits of detection (0 for no limi
 LPdataZM2 <- subset(LPdataZM,select=-c(Cu,Ni,La))  # select a subset for illustration purposes
 dl2 <- dl[-c(5,7,10)]
 
-\dontrun{
 LPdataZM2_multReplus <- multReplus(LPdataZM2,dl=dl2)
-# Negative values generated (see e.g. K in sample #64)
-}
+# A warning is issued: the missing-value estimates reach the row total in samples #64, #66 and #77,
+# where unadjusted geometric means are used instead
 
 # Workaround: use residual part to fill up the gap to 10^6 for imputation
 LPdataZM2_multReplus <- multReplus(LPdataZM2,dl=dl2,closure=10^6)
